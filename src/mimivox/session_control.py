@@ -13,8 +13,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from mimivox.config import HEALTH_BEHIND_S, SAMPLE_RATE
+from mimivox.config import HEALTH_BEHIND_S
 from mimivox.latency_health import HealthSnapshot, HealthState, LatencyMonitor
+from mimivox.utterance import Utterance
 
 
 def percentile(values: list[float], p: float) -> float | None:
@@ -45,8 +46,8 @@ def _queued(q: Any) -> list[tuple[float, float]]:
         return []
     out: list[tuple[float, float]] = []
     for item in list(getattr(q, "_queue", ())):
-        if isinstance(item, tuple) and len(item) >= 3:
-            out.append((len(item[0]) / SAMPLE_RATE, float(item[2])))
+        if isinstance(item, Utterance):
+            out.append((item.duration_s, item.audio_end_s))
         elif getattr(item, "kind", None) == "final":
             dur = float(item.duration_s or 0.0)
             out.append((dur, float(item.timeline_s) + dur))
