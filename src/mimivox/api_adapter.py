@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -757,7 +757,7 @@ async def api_events(request: Request):
                 try:
                     data = await asyncio.wait_for(q.get(), timeout=15.0)
                     yield f"data: {data}\n\n"
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
         except asyncio.CancelledError:
             pass
@@ -940,7 +940,7 @@ async def api_session_start(body: dict):
     api_state.audio_push = audio_push
     api_state.speakers = SpeakerTracker.create()
     api_state.session_label = Path(wav).name if wav else source
-    api_state.started_at_iso = datetime.now(timezone.utc).isoformat()
+    api_state.started_at_iso = datetime.now(UTC).isoformat()
     api_state._archived = False
 
     if pair.uses_cat:

@@ -502,7 +502,7 @@ async def feed_live(
                         break
                 try:
                     await asyncio.wait_for(raw_q.get(), timeout=0.25)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 samples = ring.read_all()
                 if len(samples) == 0:
