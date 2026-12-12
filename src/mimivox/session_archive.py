@@ -19,7 +19,7 @@ import shutil
 import threading
 import wave
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -232,7 +232,7 @@ def archive_session(
     """Write session archive and update index. Returns path to session JSON."""
     if validate_session_id(session_id) is None:
         raise ValueError("session_id required")
-    started = started_at or datetime.now(timezone.utc).isoformat()
+    started = started_at or datetime.now(UTC).isoformat()
     lab = (label or "session").strip() or "session"
     event_list = list(events or [])
     previous = load_session(session_id) or {}
