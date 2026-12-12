@@ -1528,7 +1528,7 @@ async def api_session_delete():
         if api_state.control is not None:
             api_state.control.request_stop()
         api_state.stop_meter_loop()
-        api_state.pipeline_task.cancel()  # type: ignore[union-attr]
+        api_state.pipeline_task.cancel()
     if api_state.session_id and not api_state._archived:
         session_archive.remove_gap_audio(api_state.session_id)
     api_state.events = []
@@ -1752,11 +1752,11 @@ async def api_models(name: str, body: dict | None = None):
         )
 
     if cmd in ("download", "update"):
-        state = get_download_state()
-        if state.get("busy"):
+        download = get_download_state()
+        if download.get("busy"):
             return JSONResponse(
                 {
-                    "message": state.get("message") or "Download already in progress",
+                    "message": download.get("message") or "Download already in progress",
                     "session_id": api_state.session_id,
                     "model_readiness": _default_model_readiness(settings),
                 }

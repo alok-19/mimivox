@@ -37,7 +37,7 @@ def load(model_id: str = NOTES_MODEL_ID) -> None:
             return
         from mlx_lm import load as mlx_load
 
-        _model, _tokenizer = mlx_load(model_id)
+        _model, _tokenizer = mlx_load(model_id)[:2]
         _loaded_id = model_id
 
 

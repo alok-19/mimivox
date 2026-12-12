@@ -559,3 +559,8 @@ async def test_service_display_publishes_transcript_without_printing_it(capsys):
     )
     assert text not in capsys.readouterr().out
     assert {"partial", "final"} <= {event["kind"] for event in events if event.get("ja") == text}
+
+
+async def test_run_without_live_or_a_wav_path_is_an_error():
+    with pytest.raises(ValueError, match="WAV path"):
+        await pipeline.run(None, live=False, asr_only=True, save_log=False)

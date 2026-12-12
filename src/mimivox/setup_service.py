@@ -25,7 +25,7 @@ import subprocess
 import sys
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -88,7 +88,7 @@ def state_json(state: SetupState) -> dict[str, Any]:
 # -- failure classification ---------------------------------------------------
 
 
-def _error_chain(exc: BaseException):
+def _error_chain(exc: BaseException | None) -> Iterator[BaseException]:
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
@@ -194,7 +194,7 @@ class SetupManager:
         self._poll_s = poll_s
         self.settings_fn: Callable[[], dict[str, Any]] = dict
         self.emit: Callable[[dict[str, Any]], None] = lambda event: None
-        self.before_load: Callable[[], None] = _no_op
+        self.before_load: Callable[[], object] = _no_op
         self._state: SetupState = Loading()
         self._task: asyncio.Task | None = None
 

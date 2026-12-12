@@ -11,7 +11,7 @@ import time
 import wave
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -38,7 +38,7 @@ def _drop_oldest_audio(asr_q: asyncio.Queue, control: SessionControl | None) -> 
     return True
 
 
-def coalesce_asr_items(items: list[object]) -> object | None:
+def coalesce_asr_items(items: list[object]) -> tuple[Any, ...] | None:
     """Merge ordered live utterances into one Whisper work item.
 
     Whisper has substantial fixed cost per invocation. When live inference is

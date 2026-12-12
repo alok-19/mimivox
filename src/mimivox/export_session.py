@@ -416,7 +416,7 @@ def render_json(
     pinned_ids: Iterable[int] | None = None,
     pinned_only: bool = False,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "session_id": session_id,
         "events": events,
         "settings": settings,

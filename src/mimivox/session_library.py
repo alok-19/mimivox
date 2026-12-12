@@ -28,6 +28,7 @@ import json
 import re
 import sqlite3
 import unicodedata
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,9 @@ def normalize_tag(raw: str) -> str:
     return tag
 
 
-def merge_tags(existing: list[str], add: list[str] = (), remove: list[str] = ()) -> list[str]:
+def merge_tags(
+    existing: list[str], add: Iterable[str] = (), remove: Iterable[str] = ()
+) -> list[str]:
     """Case-insensitive de-duplicated tag list, order preserved."""
     drop = {norm(t) for t in remove}
     out: dict[str, str] = {}

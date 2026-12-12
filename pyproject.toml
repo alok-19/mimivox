@@ -27,6 +27,7 @@ dev = [
     "pytest-asyncio>=0.23",
     "sacrebleu>=2.4",
     "ruff>=0.8",
+    "mypy>=1.13",
 ]
 
 [project.scripts]
@@ -43,6 +44,16 @@ mimivox = ["lexicon/*", "silero/*"]
 testpaths = ["tests"]
 addopts = "-q"
 asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+warn_unused_ignores = true
+
+# These ship neither type hints nor stubs.
+[[tool.mypy.overrides]]
+module = ["haas_ja_local.*", "mlx_whisper.*", "onnxruntime.*", "sounddevice", "sudachipy.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100
