@@ -372,6 +372,9 @@ class _PartialEnCoordinator:
     async def _run(self, ja: str, key: str, ver: int) -> None:
         if self._final_started or ver != self._version:
             return
+        sse = self._sse
+        if sse is None:
+            return
         translator = get_translator()
 
         def on_token(t: str) -> None:
@@ -379,7 +382,7 @@ class _PartialEnCoordinator:
                 return
             with contextlib.suppress(Exception):
                 self._loop.call_soon_threadsafe(
-                    self._sse, {"kind": "partial_en_token", "text": t, "v": ver}
+                    sse, {"kind": "partial_en_token", "text": t, "v": ver}
                 )
 
         try:
@@ -409,9 +412,7 @@ class _PartialEnCoordinator:
             if len(_TRANSLATION_CACHE) > _TRANSLATION_CACHE_MAX:
                 _TRANSLATION_CACHE.popitem(last=False)
         with contextlib.suppress(Exception):
-            self._loop.call_soon_threadsafe(
-                self._sse, {"kind": "partial_en", "en": en_text, "v": ver}
-            )
+            self._loop.call_soon_threadsafe(sse, {"kind": "partial_en", "en": en_text, "v": ver})
 
 
 @dataclasses.dataclass
@@ -828,8 +829,8 @@ async def run(
     if realtime_feed is None:
         realtime_feed = control is not None
 
-    producer = (
-        feed_live(
+    if live:
+        producer = feed_live(
             asr_q,
             session_start,
             loop,
@@ -837,8 +838,8 @@ async def run(
             control=control,
             push_source=audio_push,
         )
-        if live
-        else feed_wav(
+    elif wav_path is not None:
+        producer = feed_wav(
             wav_path,
             asr_q,
             session_start,
@@ -846,7 +847,8 @@ async def run(
             max_duration_s=max_duration_s,
             realtime=bool(realtime_feed),
         )
-    )
+    else:
+        raise ValueError("run() needs a WAV path unless live is set")
 
     # Speaker labels are optional: no model/runtime means no speaker field.
     if speaker_tracker is None:

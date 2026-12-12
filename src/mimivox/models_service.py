@@ -249,7 +249,7 @@ def hub_repo_sizes(repo_ids: list[str]) -> dict[str, int]:
     api = HfApi()
     return {
         repo: sum(
-            s.size or 0 for s in api.model_info(repo, files_metadata=True, timeout=5).siblings
+            s.size or 0 for s in api.model_info(repo, files_metadata=True, timeout=5).siblings or []
         )
         for repo in repo_ids
     }

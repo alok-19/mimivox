@@ -18,7 +18,7 @@ import os
 import shutil
 import threading
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -63,10 +63,10 @@ def validate_session_id(session_id: str | None) -> str | None:
 
 
 def _contained_session_path(session_id: str, suffix: str) -> Path:
-    session_id = validate_session_id(session_id)
-    if session_id is None:
+    valid_id = validate_session_id(session_id)
+    if valid_id is None:
         raise ValueError("session ID is required")
-    return _direct_child(_SESSIONS_DIR, f"{session_id}{suffix}")
+    return _direct_child(_SESSIONS_DIR, f"{valid_id}{suffix}")
 
 
 def _direct_child(directory: Path, name: str) -> Path:
@@ -302,7 +302,7 @@ def load_session(session_id: str) -> dict[str, Any] | None:
     return data
 
 
-def _safe_id(session_id: str) -> bool:
+def _safe_id(session_id: object) -> bool:
     return (
         isinstance(session_id, str)
         and bool(session_id)
@@ -454,7 +454,9 @@ def rename_session(session_id: str, title: str) -> str | None:
         return headline or ""
 
 
-def update_tags(session_id: str, add: list[str] = (), remove: list[str] = ()) -> list[str] | None:
+def update_tags(
+    session_id: str, add: Iterable[str] = (), remove: Iterable[str] = ()
+) -> list[str] | None:
     """Add/remove tags on an archived session. Returns the new tags, None if unknown.
 
     Raises ValueError for an empty or over-long tag.

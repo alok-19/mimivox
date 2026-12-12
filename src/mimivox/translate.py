@@ -312,6 +312,7 @@ class Translator(Protocol):
         ja_text: str,
         token_cb: Callable[[str], None],
         *,
+        priority: str = "final",
         context: Sequence[tuple[str, str]] = (),
     ) -> tuple[str, float] | tuple[str, float, MtSignals]: ...
 
@@ -428,7 +429,7 @@ class CatTranslator:
         t0 = time.perf_counter()
         from mlx_lm import load
 
-        _models.cat_model, _models.cat_tokenizer = load(CAT_MODEL_ID)
+        _models.cat_model, _models.cat_tokenizer = load(CAT_MODEL_ID)[:2]
         import mlx.core as mx
 
         _models.cat_banned_ids = mx.array(japanese_token_ids(_models.cat_tokenizer.get_vocab()))

@@ -152,9 +152,10 @@ def main() -> None:
             certfile = _tls_pipe(pem, resources)
             keyfile = _tls_pipe(pem, resources)
         else:
-            token = os.environ.get(API_TOKEN_ENV)
-            if not token:
+            env_token = os.environ.get(API_TOKEN_ENV)
+            if not env_token:
                 parser.error(f"set {API_TOKEN_ENV} for standalone API access")
+            token = env_token
             app.state.api_token = token
 
         uvicorn.run(
