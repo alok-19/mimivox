@@ -24,6 +24,7 @@ import numpy as np
 from mimivox.config import SAMPLE_RATE
 from mimivox.latency_health import CatchUpMode, HealthState
 from mimivox.session_control import SessionControl
+from mimivox.utterance import Utterance
 
 SKIP_REASON = "catch_up"
 
@@ -96,7 +97,7 @@ def _skip_display_translations(q: asyncio.Queue, keep_newest: bool) -> int:
 
 
 def _audio_items(items: list) -> list[int]:
-    return [i for i, it in enumerate(items) if isinstance(it, tuple)]
+    return [i for i, it in enumerate(items) if isinstance(it, Utterance)]
 
 
 def _skip_audio_translations(q: asyncio.Queue) -> int:
@@ -104,8 +105,8 @@ def _skip_audio_translations(q: asyncio.Queue) -> int:
     idx = _audio_items(items)
     skipped = 0
     for i, it in enumerate(items):
-        if i in idx[:-1] and not (len(it) >= 5 and it[4]):
-            it = (*it[:4], True)
+        if i in idx[:-1] and not it.skip_translation:
+            it = dataclasses.replace(it, skip_translation=True)
             skipped += 1
         q.put_nowait(it)
     return skipped
@@ -118,9 +119,9 @@ def _drop_audio(control: SessionControl, q: asyncio.Queue) -> tuple[int, float]:
     gaps, gap_s = 0, 0.0
     for i, it in enumerate(items):
         if i in dropped:
-            audio = np.asarray(it[0], dtype=np.float32)
-            end_s = float(it[2])
-            dur = len(audio) / SAMPLE_RATE
+            audio = np.asarray(it.audio, dtype=np.float32)
+            end_s = it.audio_end_s
+            dur = it.duration_s
             record_gap(control, audio, max(0.0, end_s - dur), end_s)
             gaps += 1
             gap_s += dur

@@ -17,6 +17,7 @@ import numpy as np
 
 from mimivox.catch_up import record_gap
 from mimivox.config import ASR_Q_LIVE_KEEP, SAMPLE_RATE
+from mimivox.utterance import Utterance
 from mimivox.vad import SileroVAD
 
 if TYPE_CHECKING:
@@ -38,39 +39,31 @@ def _drop_oldest_audio(asr_q: asyncio.Queue, control: SessionControl | None) -> 
     return True
 
 
-def coalesce_asr_items(items: list[object]) -> object | None:
+def coalesce_asr_items(items: list[Utterance]) -> Utterance | None:
     """Merge ordered live utterances into one Whisper work item.
 
     Whisper has substantial fixed cost per invocation. When live inference is
     behind, one larger decode both preserves the queued speech and catches up
     faster than discarding old utterances or running many tiny decodes.
+
+    The merge is translated unless the newest utterance was marked to skip:
+    a catch-up skips older speech, and speech that arrives after it stays live.
     """
-    parts: list[np.ndarray] = []
-    enqueue_times: list[float] = []
-    audio_end_s = 0.0
-    vad_wait_s = 0.0
-    skip_translation = False
-    for item in items:
-        if not isinstance(item, tuple) or len(item) < 3:
-            return None
-        audio = np.asarray(item[0], dtype=np.float32)
-        if audio.size:
-            parts.append(audio)
-        enqueue_times.append(float(item[1]))
-        audio_end_s = float(item[2])
-        if len(item) >= 4:
-            vad_wait_s = max(vad_wait_s, float(item[3]))
-        skip_translation = len(item) >= 5 and bool(item[4])
+    parts = [a for u in items if (a := np.asarray(u.audio, dtype=np.float32)).size]
     if not parts:
         return None
-    merged = parts[0] if len(parts) == 1 else np.concatenate(parts)
-    out = (merged, min(enqueue_times), audio_end_s, vad_wait_s)
-    return (*out, True) if skip_translation else out
+    return Utterance(
+        audio=parts[0] if len(parts) == 1 else np.concatenate(parts),
+        enqueued_at=min(u.enqueued_at for u in items),
+        audio_end_s=items[-1].audio_end_s,
+        vad_wait_s=max(u.vad_wait_s for u in items),
+        skip_translation=items[-1].skip_translation,
+    )
 
 
 async def enqueue_asr(
     asr_q: asyncio.Queue,
-    item: object,
+    item: Utterance | None,
     *,
     control: SessionControl | None = None,
     drop_oldest_when_full: bool = False,
@@ -92,7 +85,7 @@ async def enqueue_asr(
     # Collapse pending live work before the hard maxsize. This preserves every
     # queued sample while reducing the number of fixed-cost Whisper calls.
     if asr_q.qsize() >= keep:
-        pending: list[object] = []
+        pending: list[Utterance] = []
         saw_sentinel = False
         while True:
             try:
@@ -111,7 +104,7 @@ async def enqueue_asr(
         if merged is not None:
             item = merged
         elif pending and control is not None:
-            # Defensive fallback for legacy item shapes.
+            # Every queued utterance and the new one held no samples.
             control.stale_drops += len(pending)
 
     while True:
@@ -303,10 +296,9 @@ async def feed_wav(
         if waits is None or len(waits) != len(utterances):
             waits = [0.0] * len(utterances)
         for utterance, vad_wait in zip(utterances, waits):
-            # (samples, enqueue_perf, audio timeline end seconds, vad_wait_s)
             await enqueue_asr(
                 asr_q,
-                (utterance, time.perf_counter(), audio_end_s, vad_wait),
+                Utterance(utterance, time.perf_counter(), audio_end_s, vad_wait),
                 control=control,
                 drop_oldest_when_full=False,
             )
@@ -329,7 +321,7 @@ async def feed_wav(
         fw = float(getattr(vad, "last_flush_vad_wait", 0.0) or 0.0)
         await enqueue_asr(
             asr_q,
-            (final, time.perf_counter(), audio_end_s, fw),
+            Utterance(final, time.perf_counter(), audio_end_s, fw),
             control=control,
             drop_oldest_when_full=False,
         )
@@ -355,7 +347,7 @@ async def _flush_vad(vad, asr_q, control, samples_seen: int) -> None:
         fw = float(getattr(vad, "last_flush_vad_wait", 0.0) or 0.0)
         await enqueue_asr(
             asr_q,
-            (pending, time.perf_counter(), samples_seen / float(SAMPLE_RATE), fw),
+            Utterance(pending, time.perf_counter(), samples_seen / float(SAMPLE_RATE), fw),
             control=control,
             drop_oldest_when_full=False,
         )
@@ -521,7 +513,7 @@ async def feed_live(
                         control.active_speech = True
                     await enqueue_asr(
                         asr_q,
-                        (utterance, time.perf_counter(), audio_end_s, vad_wait),
+                        Utterance(utterance, time.perf_counter(), audio_end_s, vad_wait),
                         control=control,
                         drop_oldest_when_full=True,
                     )
@@ -533,7 +525,7 @@ async def feed_live(
                     await asyncio.shield(
                         enqueue_asr(
                             asr_q,
-                            (final, time.perf_counter(), audio_end_s, fw),
+                            Utterance(final, time.perf_counter(), audio_end_s, fw),
                             control=control,
                             drop_oldest_when_full=True,
                         )
@@ -557,7 +549,7 @@ async def feed_live(
                 fw = float(getattr(vad, "last_flush_vad_wait", 0.0) or 0.0)
                 await enqueue_asr(
                     asr_q,
-                    (final, time.perf_counter(), audio_end_s, fw),
+                    Utterance(final, time.perf_counter(), audio_end_s, fw),
                     control=control,
                     drop_oldest_when_full=True,
                 )

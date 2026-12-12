@@ -20,6 +20,7 @@ from mimivox.diarization import (
     fbank,
 )
 from mimivox.export_session import pair_events, render
+from mimivox.utterance import Utterance
 
 
 def _unit(*xs: float) -> np.ndarray:
@@ -183,7 +184,7 @@ async def _run_worker(monkeypatch, speakers):
     asr_q: asyncio.Queue = asyncio.Queue()
     display_q: asyncio.Queue = asyncio.Queue()
     for s in (0, 1):
-        await asr_q.put((_clip(s), time.perf_counter(), 2.0, 0.1))
+        await asr_q.put(Utterance(_clip(s), time.perf_counter(), 2.0, 0.1))
     await asr_q.put(None)
     await pipeline.asr_worker(
         asr_q,

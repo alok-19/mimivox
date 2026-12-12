@@ -4,6 +4,7 @@ import inspect
 import pytest
 
 from mimivox import pipeline
+from mimivox.utterance import Utterance
 
 
 def test_load_all_models_function_exists():
@@ -224,8 +225,8 @@ async def test_asr_worker_coalesces_stale_backlog(monkeypatch):
     stale_t = time.perf_counter() - (ASR_Q_STALE_WAIT_S + 0.5)
     fresh_t = time.perf_counter()
     # Stale item + one fresher still queued → one merged decode.
-    await asr_q.put((np.zeros(100, dtype=np.float32), stale_t, 1.0, 0.1))
-    await asr_q.put((np.zeros(200, dtype=np.float32), fresh_t, 2.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(100, dtype=np.float32), stale_t, 1.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(200, dtype=np.float32), fresh_t, 2.0, 0.1))
     await asr_q.put(None)
 
     await pipeline.asr_worker(
@@ -286,9 +287,9 @@ async def test_asr_worker_coalesces_multiple_stale_items(monkeypatch):
 
     stale_t = time.perf_counter() - (ASR_Q_STALE_WAIT_S + 0.5)
     fresh_t = time.perf_counter()
-    await asr_q.put((np.zeros(10, dtype=np.float32), stale_t, 1.0, 0.1))
-    await asr_q.put((np.zeros(20, dtype=np.float32), stale_t, 2.0, 0.1))
-    await asr_q.put((np.zeros(30, dtype=np.float32), fresh_t, 3.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(10, dtype=np.float32), stale_t, 1.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(20, dtype=np.float32), stale_t, 2.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(30, dtype=np.float32), fresh_t, 3.0, 0.1))
     await asr_q.put(None)
 
     await pipeline.asr_worker(
@@ -340,7 +341,7 @@ async def test_asr_worker_does_not_drop_last_utt_before_sentinel(monkeypatch):
     monkeypatch.setattr(pipeline, "_models", _LockProxy())
 
     stale_t = time.perf_counter() - (ASR_Q_STALE_WAIT_S + 1.0)
-    await asr_q.put((np.zeros(50, dtype=np.float32), stale_t, 1.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(50, dtype=np.float32), stale_t, 1.0, 0.1))
     await asr_q.put(None)
 
     await pipeline.asr_worker(
@@ -392,9 +393,9 @@ async def test_asr_worker_file_replay_never_stale_drops(monkeypatch):
     monkeypatch.setattr(pipeline, "_models", _LockProxy())
 
     stale_t = time.perf_counter() - (ASR_Q_STALE_WAIT_S + 0.5)
-    await asr_q.put((np.zeros(10, dtype=np.float32), stale_t, 1.0, 0.1))
-    await asr_q.put((np.zeros(20, dtype=np.float32), stale_t, 2.0, 0.1))
-    await asr_q.put((np.zeros(30, dtype=np.float32), time.perf_counter(), 3.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(10, dtype=np.float32), stale_t, 1.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(20, dtype=np.float32), stale_t, 2.0, 0.1))
+    await asr_q.put(Utterance(np.zeros(30, dtype=np.float32), time.perf_counter(), 3.0, 0.1))
     await asr_q.put(None)
 
     await pipeline.asr_worker(
@@ -442,7 +443,7 @@ async def test_asr_worker_drains_queued_audio_after_stop_requested(monkeypatch):
 
     monkeypatch.setattr(pipeline, "_do_asr_streaming", _fake_asr)
     monkeypatch.setattr(pipeline, "_models", _LockProxy())
-    await asr_q.put((np.zeros(100, dtype=np.float32), time.perf_counter(), 1.0, 0.0))
+    await asr_q.put(Utterance(np.zeros(100, dtype=np.float32), time.perf_counter(), 1.0, 0.0))
     await asr_q.put(None)
 
     await pipeline.asr_worker(
