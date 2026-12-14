@@ -21,14 +21,14 @@ public final class InterpreterInput {
     public func start(
         inputID: String,
         onLevel: @escaping @MainActor @Sendable (Double) -> Void,
-        onTurn: @escaping @MainActor @Sendable (Data) -> Void
+        onFrames: @escaping @MainActor @Sendable (Data) -> Void
     ) async throws {
         try await startCapture(
-            inputID: inputID, sampleRate: InterpreterTurns.sampleRate, state: InterpreterTurns(),
-            consume: { detector, samples, level in (level, detector.append(samples)) },
-            receive: { level, turns in
+            inputID: inputID, sampleRate: 16_000, state: InterpreterFrames(),
+            consume: { buffer, samples, level in (level, buffer.append(samples)) },
+            receive: { level, batches in
                 onLevel(level)
-                for turn in turns { onTurn(turn) }
+                for batch in batches { onFrames(batch) }
             }
         )
     }
@@ -193,79 +193,63 @@ public final class InterpreterInput {
     }
 }
 
-struct InterpreterTurns: Sendable {
-    static let sampleRate = 16_000
-    private static let frameSize = sampleRate / 50
-    private static let preRollFrames = 15
-    private static let endpointFrames = 32
-    private static let trailingFrames = 12
-    private static let maxTurnFrames = 18 * 50
-
-    private struct Turn {
-        var samples: [Float]
-        var speechFrames: Int
-        var quietFrames = 0
-    }
-
-    private var pending: [Float] = []
-    private var recent: [[Float]] = []
-    private var loudFrames = 0
-    private var noiseFloor: Float = 0.001
-    private var active: Turn?
+struct InterpreterFrames: Sendable {
+    private var pending = Data()
 
     mutating func append(_ samples: UnsafeBufferPointer<Float>) -> [Data] {
-        var turns: [Data] = []
-        var offset = 0
-        while offset < samples.count {
-            let end = min(samples.count, offset + Self.frameSize - pending.count)
-            pending.append(contentsOf: samples[offset..<end])
-            offset = end
-            if pending.count == Self.frameSize {
-                if let turn = analyze(pending) { turns.append(turn) }
-                pending.removeAll(keepingCapacity: true)
-            }
+        pending.append(Data(buffer: samples))
+        var batches: [Data] = []
+        while pending.count >= InterpreterTurns.batchBytes {
+            batches.append(Data(pending.prefix(InterpreterTurns.batchBytes)))
+            pending.removeFirst(InterpreterTurns.batchBytes)
         }
-        return turns
+        return batches
     }
+}
 
-    private mutating func analyze(_ frame: [Float]) -> Data? {
-        let meanSquare = frame.reduce(Float(0)) { $0 + $1 * $1 } / Float(frame.count)
-        let mean = frame.reduce(Float(0), +) / Float(frame.count)
-        let level = sqrt(max(0, meanSquare - mean * mean))
-        if active == nil {
-            recent.append(frame)
-            if recent.count > Self.preRollFrames { recent.removeFirst() }
-            if level >= max(0.004, noiseFloor * 3) {
-                loudFrames += 1
-            } else {
-                loudFrames = 0
-                noiseFloor += (level - noiseFloor) * 0.05
+public struct InterpreterTurns {
+    private static let frameBytes = 512 * MemoryLayout<Float>.stride
+    static let batchBytes = 3 * frameBytes
+    private var audio = Data()
+    private var onset = 0
+    private var quiet = 0
+    private var voiced = 0
+    private var nextPreview = 32
+    public var detecting: Bool { voiced > 0 }
+    public private(set) var preview: Data?
+
+    public init() {}
+
+    public mutating func append(_ frames: Data, scores: [Double]) -> Data? {
+        precondition(frames.count == Self.batchBytes && scores.count == 3)
+        preview = nil
+        var result: Data?
+        for (index, score) in scores.enumerated() {
+            let start = frames.startIndex + index * Self.frameBytes
+            audio.append(frames[start..<(start + Self.frameBytes)])
+            if !detecting {
+                if audio.count > 10 * Self.frameBytes { audio.removeFirst(Self.frameBytes) }
+                onset = score >= 0.35 ? onset + 1 : 0
+                if onset == 2 { voiced = onset }
+                continue
             }
-            guard loudFrames >= 3 else { return nil }
-            active = Turn(samples: recent.flatMap { $0 }, speechFrames: loudFrames)
-            recent.removeAll(keepingCapacity: true)
-            loudFrames = 0
-            return nil
+            if score >= 0.25 {
+                quiet = 0
+                voiced += 1
+            } else {
+                quiet += 1
+            }
+            let count = audio.count / Self.frameBytes
+            if quiet >= 13 || count >= 375 {
+                if voiced >= 4 {
+                    result = Data(audio.dropLast(max(0, quiet - 4) * Self.frameBytes))
+                }
+                self = Self()
+            } else if count >= nextPreview && quiet == 0 {
+                preview = audio
+                nextPreview = count + 32
+            }
         }
-
-        active?.samples.append(contentsOf: frame)
-        if level >= max(0.003, noiseFloor * 2) {
-            active?.speechFrames += 1
-            active?.quietFrames = 0
-        } else {
-            active?.quietFrames += 1
-        }
-
-        guard let turn = active,
-            turn.quietFrames >= Self.endpointFrames || turn.samples.count >= Self.maxTurnFrames * Self.frameSize
-        else { return nil }
-
-        active = nil
-        guard turn.speechFrames >= 6 else { return nil }
-        let trim = max(0, turn.quietFrames - Self.trailingFrames) * Self.frameSize
-        let end = turn.samples.count - trim
-        return turn.samples.withUnsafeBufferPointer { buffer in
-            Data(buffer: UnsafeBufferPointer(start: buffer.baseAddress, count: end))
-        }
+        return result
     }
 }

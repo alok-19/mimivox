@@ -523,8 +523,12 @@ final class TranslatorStore: ObservableObject {
         }
     }
 
-    func interpret(_ samples: Data) async throws -> MeetingTranslatorAPIClient.InterpretedTurn {
-        try await api.interpret(samples: samples)
+    func speechActivity(_ samples: Data, stream: UUID) async throws -> [Double] {
+        try await api.speechActivity(samples, stream: stream)
+    }
+
+    func interpret(_ samples: Data, preview: Bool = false) async throws -> MeetingTranslatorAPIClient.InterpretedTurn {
+        try await api.interpret(samples: samples, preview: preview)
     }
 
     /// - Parameter app: capture only this app's audio (the "Start captions for

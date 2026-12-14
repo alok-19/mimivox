@@ -76,3 +76,25 @@ def test_interpreter_does_not_pass_commentary_to_voice(client, recognizer, monke
     )
     clip = np.full(16000, 0.05, dtype="<f4").tobytes()
     assert client.post("/api/interpret", content=clip).status_code == 500
+
+
+def test_activity_uses_a_separate_stream_and_checks_frames(client):
+    path = "/api/interpret/activity?stream=598361e2-46dc-458f-ad0c-7f604a629c50"
+    assert client.post(path, content=b"bad").status_code == 400
+    silence = np.zeros(1536, dtype="<f4").tobytes()
+    scores = client.post(path, content=silence).json()
+    assert len(scores) == 3 and max(scores) < 0.35
+
+
+def test_preview_does_not_translate(client, recognizer, monkeypatch):
+    monkeypatch.setattr(notes_llm, "generate", lambda *_: pytest.fail("translated a preview"))
+    clip = np.full(16000, 0.0005, dtype="<f4").tobytes()
+    response = client.post("/api/interpret?preview=true", content=clip)
+    assert response.json() == {"english": "Could you check MimiVox?", "japanese": ""}
+
+
+def test_retries_rude_address_before_speaking(client, recognizer, monkeypatch):
+    replies = iter(['{"japanese":"お前、聞こえる？"}', '{"japanese":"聞こえますか？"}'])
+    monkeypatch.setattr(notes_llm, "generate", lambda *a, **kw: next(replies))
+    clip = np.full(16000, 0.05, dtype="<f4").tobytes()
+    assert client.post("/api/interpret", content=clip).json()["japanese"] == "聞こえますか？"

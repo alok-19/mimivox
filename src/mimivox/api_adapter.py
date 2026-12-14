@@ -1617,8 +1617,30 @@ def _model_directory(path: str) -> str:
     return str(cached.parent) if cached.is_file() else path
 
 
+@router.post("/interpret/activity")
+async def api_interpret_activity(request: Request, stream: uuid.UUID):
+    from mimivox.vad import SileroOnnx
+
+    body = await _read_bounded_request_body(request, 3 * 512 * 4)
+    if not body or len(body) != 3 * 512 * 4:
+        return JSONResponse({"message": "Expected three speech frames."}, status_code=400)
+    frames = np.frombuffer(body, dtype="<f4").reshape(3, 512)
+    if not np.isfinite(frames).all():
+        return JSONResponse({"message": "Invalid microphone audio."}, status_code=400)
+
+    # Silero has recurrent state. Never use the incoming caption detector here.
+    state = request.app.state
+    if not hasattr(state, "outgoing_vad"):
+        state.outgoing_vad = SileroOnnx()
+    detector = state.outgoing_vad
+    if getattr(state, "outgoing_stream", None) != stream:
+        detector.reset_states()
+        state.outgoing_stream = stream
+    return [float(detector(frame)) for frame in frames]
+
+
 @router.post("/interpret")
-async def api_interpret(request: Request):
+async def api_interpret(request: Request, preview: bool = False):
     from mimivox import dictation, interpreter
     from mimivox.config import NOTES_MODEL_ID, WHISPER_MODEL
     from mimivox.models_service import model_present
@@ -1634,9 +1656,12 @@ async def api_interpret(request: Request):
         return JSONResponse({"message": audio}, status_code=400)
     if not np.isfinite(audio).all():
         return JSONResponse({"message": "Audio samples must be finite."}, status_code=400)
-    if np.max(np.abs(audio)) < 0.001:
+    peak = float(np.max(np.abs(audio)))
+    if peak < 0.0001:
         return JSONResponse({"english": "", "japanese": ""})
 
+    if peak < 0.5:
+        audio *= np.float32(min(0.5 / peak, 200))
     paths = api_state.settings.get("model_paths") or {}
     whisper_id = str(paths.get("whisper") or WHISPER_MODEL)
     terms = get_effective_glossary(api_state.settings)
@@ -1649,8 +1674,8 @@ async def api_interpret(request: Request):
             )
         whisper_path = _model_directory(whisper_path)
         english = await _run_interpreter_model(interpreter.recognize, audio, whisper_path, terms)
-        if not english:
-            return JSONResponse({"english": "", "japanese": ""})
+        if preview or not english:
+            return JSONResponse({"english": english, "japanese": ""})
         ready, _, notes_path = model_present(NOTES_MODEL_ID)
         if not ready or not notes_path:
             return JSONResponse(

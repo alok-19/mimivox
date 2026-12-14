@@ -270,8 +270,14 @@ public final class MeetingTranslatorAPIClient: Sendable {
         public let japanese: String
     }
 
-    public func interpret(samples: Data) async throws -> InterpretedTurn {
-        try await submitClip(samples, path: "/api/interpret")
+    public func speechActivity(_ samples: Data, stream: UUID) async throws -> [Double] {
+        let scores: [Double] = try await submitClip(samples, path: "/api/interpret/activity?stream=\(stream)")
+        guard scores.count == 3 else { throw MeetingTranslatorAPIError.invalidResponse }
+        return scores
+    }
+
+    public func interpret(samples: Data, preview: Bool = false) async throws -> InterpretedTurn {
+        try await submitClip(samples, path: preview ? "/api/interpret?preview=true" : "/api/interpret")
     }
 
     private func submitClip<Response: Decodable>(_ samples: Data, path: String) async throws -> Response {

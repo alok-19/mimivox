@@ -13,6 +13,10 @@ final class InterpreterSession {
     private(set) var phase: Phase = .idle
     private(set) var level = 0.0
     private(set) var turn: MeetingTranslatorAPIClient.InterpretedTurn?
+    @ObservationIgnored private var lastAudio = ContinuousClock.now
+    private(set) var detecting = false
+    private(set) var partial = ""
+    private var previewTask: Task<Void, Never>?
     private(set) var translating = false
     private(set) var speaking = false
     var message: String?
@@ -106,14 +110,68 @@ final class InterpreterSession {
             clips.continuation.finish()
             speech.continuation.finish()
         }
+        let frames = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(25))
+        defer {
+            frames.continuation.finish()
+            previewTask?.cancel()
+            previewTask = nil
+            detecting = false
+            partial = ""
+        }
         try await input.start(inputID: mic, onLevel: { [weak self] in self?.level = $0 }) { [weak self] data in
-            if case .dropped = clips.continuation.yield(data) {
-                self?.message = "Translation fell behind. Start again and repeat your last sentence."
+            self?.lastAudio = .now
+            if case .dropped = frames.continuation.yield(data) {
+                self?.message = "The microphone stream fell behind. Restart Interpreter."
                 self?.stop()
             }
         }
         try Task.checkCancellation()
         phase = .listening
+        lastAudio = .now
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(1))
+                if lastAudio.duration(to: .now) > .seconds(3) {
+                    message = "No microphone audio. Check the selected input and start again."
+                    stop()
+                    return
+                }
+            }
+        }
+        defer { watchdog.cancel() }
+        let detection = Task {
+            let stream = UUID()
+            var turns = InterpreterTurns()
+            do {
+                for await samples in frames.stream {
+                    try Task.checkCancellation()
+                    let scores = try await store.speechActivity(samples, stream: stream)
+                    try Task.checkCancellation()
+                    let clip = turns.append(samples, scores: scores)
+                    detecting = turns.detecting
+                    if let clip {
+                        previewTask?.cancel()
+                        previewTask = nil
+                        if case .dropped = clips.continuation.yield(clip) {
+                            throw Failure("Translation fell behind. Restart Interpreter and repeat the last sentence.")
+                        }
+                    } else if let draft = turns.preview, previewTask == nil, !translating {
+                        previewTask = Task {
+                            let result = try? await store.interpret(draft, preview: true)
+                            guard !Task.isCancelled else { return }
+                            if let result, !result.english.isEmpty { partial = result.english }
+                            previewTask = nil
+                        }
+                    }
+                }
+            } catch {
+                if !Task.isCancelled {
+                    message = error.localizedDescription
+                    stop()
+                }
+            }
+        }
+        defer { detection.cancel() }
         playback = Task {
             do {
                 for await line in speech.stream {
@@ -135,7 +193,12 @@ final class InterpreterSession {
             let result = try await store.interpret(clip)
             translating = false
             try Task.checkCancellation()
-            guard !result.english.isEmpty else { continue }
+            partial = ""
+            guard !result.english.isEmpty else {
+                message = "Speech detected, but no words recognized. Try again closer to the microphone."
+                continue
+            }
+            message = nil
             turn = result
             guard !result.japanese.isEmpty else {
                 throw Failure("No Japanese translation. Please repeat the sentence.")
@@ -167,6 +230,7 @@ struct InterpreterView: View {
         case .starting: return "Starting…"
         case .stopping: return "Stopping…"
         case .listening:
+            if session.detecting { return "Hearing speech…" }
             if session.speaking { return "Speaking Japanese" }
             return session.translating ? "Translating…" : "Listening for English"
         }
@@ -236,8 +300,8 @@ struct InterpreterView: View {
                 if let message = session.message {
                     Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                line("Your English", session.turn?.english)
-                line("Spoken Japanese", session.turn?.japanese)
+                line("Your English", session.partial.isEmpty ? session.turn?.english : session.partial)
+                line("Spoken Japanese", session.partial.isEmpty ? session.turn?.japanese : nil)
                 if mode == .both {
                     Divider()
                     line("Incoming captions", running ? store.live.rows.suffix(4).compactMap { $0.english?.text }.joined(separator: "\n") : nil)
