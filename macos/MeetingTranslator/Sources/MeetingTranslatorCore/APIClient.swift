@@ -262,7 +262,20 @@ public final class MeetingTranslatorAPIClient: Sendable {
     /// Text of a short spoken clip (mono float32 LE @ 16 kHz). `hint` is "ja" or "en",
     /// used only when Whisper's own language guess is neither.
     public func dictate(samples: Data, hint: String) async throws -> DictationResponse {
-        var request = try makeRequest(path: "/api/dictate?hint=\(hint)", method: "POST")
+        try await submitClip(samples, path: "/api/dictate?hint=\(hint)")
+    }
+
+    public struct InterpretedTurn: Decodable, Sendable {
+        public let english: String
+        public let japanese: String
+    }
+
+    public func interpret(samples: Data) async throws -> InterpretedTurn {
+        try await submitClip(samples, path: "/api/interpret")
+    }
+
+    private func submitClip<Response: Decodable>(_ samples: Data, path: String) async throws -> Response {
+        var request = try makeRequest(path: path, method: "POST")
         request.timeoutInterval = 120  // the first clip may wait for Whisper to load
         request.httpBody = samples
         request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
@@ -271,7 +284,7 @@ public final class MeetingTranslatorAPIClient: Sendable {
             throw MeetingTranslatorAPIError.httpStatus(
                 response.statusCode, String(decoding: data, as: UTF8.self), request.url)
         }
-        return try decoder.decode(DictationResponse.self, from: data)
+        return try decoder.decode(Response.self, from: data)
     }
 
     public func translate(text: String, direction: TranslationDirection? = nil) async throws -> TranslateResponse {

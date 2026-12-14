@@ -1,0 +1,174 @@
+import AVFoundation
+import CoreAudio
+import Foundation
+
+public struct InterpreterDevice: Identifiable, Sendable {
+    public let id: String
+    public let name: String
+}
+
+@MainActor
+public final class InterpreterOutput {
+    private enum OutputError: LocalizedError {
+        case deviceUnavailable
+        case synthesisFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .deviceUnavailable: L10n.text("The selected speech output is unavailable.")
+            case .synthesisFailed: L10n.text("Could not render the Japanese system voice.")
+            }
+        }
+    }
+
+    private final class Speech {
+        var process: Process?
+        var audio: AVAudioEngine?
+        var signal: AsyncStream<Bool>.Continuation?
+        var deviceObserver: (any NSObjectProtocol)?
+
+        func stop() {
+            if let deviceObserver { NotificationCenter.default.removeObserver(deviceObserver) }
+            if let process, process.isRunning { process.terminate() }
+            audio?.stop()
+            signal?.finish()
+        }
+    }
+
+    private var current: Speech?
+    private var clone: LocalVoice?
+
+    public init() {}
+
+    public static func devices() -> [InterpreterDevice] {
+        outputDevices().map(\.device).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    public func speak(_ text: String, outputID: String, voice: InterpreterVoice = .system) async throws {
+        if current != nil { stop() }
+        try Task.checkCancellation()
+        guard let device = Self.outputDevices().first(where: { $0.device.id == outputID }) else {
+            throw OutputError.deviceUnavailable
+        }
+
+        let speech = Speech()
+        current = speech
+        defer {
+            if current === speech {
+                current = nil
+                speech.stop()
+            }
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let input = directory.appendingPathComponent("input.txt")
+        let audio = directory.appendingPathComponent("speech.wav")
+        switch voice {
+        case .clone:
+            if clone == nil { clone = try LocalVoice() }
+            try await clone?.render(text, to: audio)
+            try requireCurrent(speech)
+        case .system:
+            // The system synthesizer accepts inline commands. Treat translation output as plain text.
+            try text.replacingOccurrences(of: "[[", with: "［［").write(to: input, atomically: true, encoding: .utf8)
+
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+            process.arguments = ["-v", "Kyoko", "-f", input.path, "-o", audio.path, "--file-format=WAVE", "--data-format=LEI16@24000"]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+
+            let rendered = AsyncStream<Bool>.makeStream()
+            speech.signal = rendered.continuation
+            process.terminationHandler = { _ in rendered.continuation.finish() }
+            speech.process = process
+            try process.run()
+            for await _ in rendered.stream {}
+            try requireCurrent(speech)
+            guard !process.isRunning, process.terminationStatus == 0 else { throw OutputError.synthesisFailed }
+
+        }
+
+        let file = try AVAudioFile(forReading: audio)
+        guard file.length > 0 else { throw OutputError.synthesisFailed }
+
+        let engine = AVAudioEngine()
+        speech.audio = engine
+        let outputUnit = engine.outputNode.auAudioUnit
+        try outputUnit.setDeviceID(device.objectID)
+
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+
+        let played = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        speech.signal = played.continuation
+        player.scheduleFile(file, at: nil, completionCallbackType: .dataPlayedBack) { _ in
+            played.continuation.yield(true)
+            played.continuation.finish()
+        }
+        try engine.start()
+        guard outputUnit.deviceID == device.objectID else { throw OutputError.deviceUnavailable }
+        speech.deviceObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { _ in
+            played.continuation.yield(false)
+            played.continuation.finish()
+        }
+        player.play()
+        var completion = played.stream.makeAsyncIterator()
+        let finished = await completion.next()
+        player.stop()
+        try requireCurrent(speech)
+        guard finished == true else { throw OutputError.deviceUnavailable }
+    }
+
+    public func stop() {
+        clone?.stop()
+        clone = nil
+        let speech = current
+        current = nil
+        speech?.stop()
+    }
+
+    private func requireCurrent(_ speech: Speech) throws {
+        try Task.checkCancellation()
+        guard current === speech else { throw CancellationError() }
+    }
+
+    private static func outputDevices() -> [(objectID: AudioObjectID, device: InterpreterDevice)] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = property(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var devices = Array(repeating: AudioObjectID(0), count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard !devices.isEmpty,
+            AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr
+        else { return [] }
+
+        return devices.compactMap { device in
+            var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
+            var streamSize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamSize) == noErr, streamSize > 0,
+                let uid = deviceString(device, kAudioDevicePropertyDeviceUID),
+                let name = deviceString(device, kAudioObjectPropertyName)
+            else { return nil }
+            return (device, InterpreterDevice(id: uid, name: name))
+        }
+    }
+
+    private static func deviceString(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = property(selector)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout.size(ofValue: value))
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
+    }
+
+    private static func property(
+        _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+}
