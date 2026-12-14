@@ -3,6 +3,34 @@
 What MimiVox does beyond plain captions, and the API or setting behind each feature. The macOS
 app's own how-to table is in [macos/README.md](../macos/README.md#using-it).
 
+## Interpreter on macOS
+
+Download Whisper and Qwen3 in **Settings → Models**. Select **Interpreter** in the sidebar.
+
+1. Select **Speak** for outgoing speech. Select **Interpreter** to also see English captions
+   for Japanese system audio. For both directions, end any existing Live session, turn off
+   Read Aloud, and use the built-in system audio capture option on macOS 14.2 or later.
+2. Select your physical microphone. Choose headphones as the Japanese output for a private
+   **Test voice**. For a call, select **BlackHole 2ch** here and as the call's microphone.
+   The test plays through the selected device, including into a call.
+3. Select **Start**. Speak English and pause between thoughts. **Stop** cancels queued speech.
+   Leaving this screen also stops the interpreter. The incoming Live session uses the usual
+   meeting history settings. Outgoing microphone clips stay in memory.
+
+The local helper accepts mono float32 PCM at 16 kHz on authenticated `POST /api/interpret`.
+It returns `english` and `japanese` strings. Each turn uses the glossary and a polite spoken
+Japanese prompt. Kyoko is the default voice.
+
+### Optional local voice
+
+Run `scripts/setup_interpreter_voice.sh reference.wav transcript.txt` from the checkout.
+Use your own clean 5 to 10 second mono 24 kHz 16-bit PCM recording and an exact UTF-8
+transcript. The script downloads an isolated MLX Audio environment and Qwen3-TTS model.
+It replaces the local reference in `~/Library/Application Support/MimiVox/InterpreterVoice`.
+The recording and transcript stay on the Mac. This directory is separate from meeting history.
+Select **Refresh devices**, then **My voice (local, experimental)**. The first turn loads the
+model. Use Kyoko if replies fall behind.
+
 ## Captions
 
 - **Context translation.** CAT gets the previous three lines, so pronouns and dropped subjects

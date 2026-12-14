@@ -523,14 +523,23 @@ final class TranslatorStore: ObservableObject {
         }
     }
 
+    func interpret(_ samples: Data) async throws -> MeetingTranslatorAPIClient.InterpretedTurn {
+        try await api.interpret(samples: samples)
+    }
+
     /// - Parameter app: capture only this app's audio (the "Start captions for
     ///   <App>?" prompt). Nil follows the include/exclude rules in Settings.
     /// - Parameter override: start this source without changing the picked one.
-    func startLiveSession(scopedTo app: MeetingApp? = nil, source override: LiveSessionSource? = nil) async {
-        guard isSetupReady else { return }
+    @discardableResult
+    func startLiveSession(
+        scopedTo app: MeetingApp? = nil, source override: LiveSessionSource? = nil,
+        pair: LanguagePair? = nil
+    ) async -> String? {
+        var startedID: String?
+        guard isSetupReady else { return nil }
         if app != nil { selectedLiveSource = .systemAudio }
         let source = override ?? selectedLiveSource
-        guard await hasCapturePermission(for: source) else { return }
+        guard await hasCapturePermission(for: source) else { return nil }
         pendingCaptureScope = autostartPrefs.scope(forApp: app)
         await beginNewSession {
             await runCommand("Start Live", liveCommand: .start) {
@@ -540,21 +549,24 @@ final class TranslatorStore: ObservableObject {
                 if usesNativeSystemAudio(for: source) {
                     let response = try await api.startSession(
                         source: source.rawValue, capture: "native", glossaryProfile: sessionGlossaryProfile,
-                        languagePair: settings.languagePair)
+                        languagePair: pair ?? settings.languagePair)
                     if response.message == "started", let sessionID = response.sessionID {
                         try await beginNativeSystemAudio(sessionID: sessionID)
+                        startedID = sessionID
                     }
                     return startOutcome(response)
                 }
                 let response = try await api.startSession(
                     source: source.rawValue, glossaryProfile: sessionGlossaryProfile,
-                    languagePair: settings.languagePair)
+                    languagePair: pair ?? settings.languagePair)
+                if response.message == "started" { startedID = response.sessionID }
                 return startOutcome(response)
             }
         }
-        guard isSessionActive else { return }
+        guard isSessionActive else { return nil }
         activeSource = source
         watchForSilence(source: source)
+        return startedID
     }
 
     /// The microphone is asked for the first time it is picked; a refusal ends in a
