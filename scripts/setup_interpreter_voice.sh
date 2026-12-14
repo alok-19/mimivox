@@ -25,8 +25,8 @@ with wave.open(str(wav)) as audio:
         raise SystemExit("Use a recording of 5 to 10 seconds.")
 if not transcript.read_text(encoding="utf-8-sig").strip():
     raise SystemExit("The transcript is empty.")
-snapshot_download("mlx-community/Qwen3-TTS-12Hz-0.6B-Base-4bit", local_dir=root / "model")
+snapshot_download("mlx-community/Qwen3-TTS-12Hz-0.6B-Base-4bit", revision="0d6bb6fe33f92d47a507e23b9148940e8366ab5b", local_dir=root / "model")
 PY
-install -m 600 "$1" "$root/ref.wav"
-install -m 600 "$2" "$root/ref.txt"
-install -m 600 "$(dirname "$0")/interpreter_voice.py" "$root/interpreter_voice.py"
+mkdir -p "$root/Reference"
+install -m 600 "$1" "$root/Reference/ref.wav"
+install -m 600 "$2" "$root/Reference/ref.txt"

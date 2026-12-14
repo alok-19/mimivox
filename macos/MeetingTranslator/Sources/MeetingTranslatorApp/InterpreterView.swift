@@ -150,7 +150,8 @@ final class InterpreterSession {
 struct InterpreterView: View {
     @EnvironmentObject private var store: TranslatorStore
     @State private var session = InterpreterSession()
-    @State private var voice = InterpreterVoice.system
+    @State private var recordingVoice = false
+    @AppStorage("interpreter.voice") private var voice = InterpreterVoice.system
     @State private var voices = InterpreterVoice.available
     @State private var mode = InterpreterSession.Mode.speak
     @State private var inputs: [InterpreterMic] = []
@@ -187,8 +188,13 @@ struct InterpreterView: View {
                             Text("Choose input").tag("")
                             ForEach(inputs) { Text($0.name).tag($0.id) }
                         }
-                        Picker("Voice", selection: $voice) {
-                            ForEach(voices, id: \.self) { Text($0.rawValue).tag($0) }
+                        HStack {
+                            Picker("Voice", selection: $voice) {
+                                ForEach(voices, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                            Button("Record my voice…", systemImage: "waveform.badge.plus") {
+                                recordingVoice = true
+                            }.disabled(mic.isEmpty || store.isSessionActive)
                         }
                         Picker("Japanese output", selection: $sink) {
                             Text("Choose output").tag("")
@@ -239,6 +245,12 @@ struct InterpreterView: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }.padding(24).frame(maxWidth: 850, alignment: .leading)
+        }
+        .sheet(isPresented: $recordingVoice) {
+            VoiceRecorderSheet(mic: mic, microphoneName: inputs.first { $0.id == mic }?.name ?? "Microphone") {
+                refresh()
+                voice = .clone
+            }
         }
         .onAppear(perform: refresh)
         .onDisappear { session.stop() }

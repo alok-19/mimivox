@@ -38,10 +38,33 @@ public final class InterpreterOutput {
     private var current: Speech?
     private var clone: LocalVoice?
 
-    public init() {}
+    private let reference: URL?
+
+    public init(reference: URL? = nil) {
+        self.reference = reference
+    }
 
     public static func devices() -> [InterpreterDevice] {
         outputDevices().map(\.device).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    public static func monitorDevices() -> [InterpreterDevice] {
+        let hardware: Set<UInt32> = [
+            kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeBluetooth,
+            kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeUSB,
+            kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeHDMI,
+            kAudioDeviceTransportTypeDisplayPort
+        ]
+        var address = property(kAudioHardwarePropertyDefaultOutputDevice)
+        var preferred = kAudioObjectUnknown
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &preferred)
+        return outputDevices().filter { item in
+            var transport: UInt32 = 0
+            var key = property(kAudioDevicePropertyTransportType)
+            return AudioObjectGetPropertyData(item.objectID, &key, 0, nil, &size, &transport) == noErr
+                && hardware.contains(transport)
+        }.sorted { $0.objectID == preferred && $1.objectID != preferred }.map(\.device)
     }
 
     public func speak(_ text: String, outputID: String, voice: InterpreterVoice = .system) async throws {
@@ -66,7 +89,7 @@ public final class InterpreterOutput {
         let audio = directory.appendingPathComponent("speech.wav")
         switch voice {
         case .clone:
-            if clone == nil { clone = try LocalVoice() }
+            if clone == nil { clone = try LocalVoice(reference: reference) }
             try await clone?.render(text, to: audio)
             try requireCurrent(speech)
         case .system:
@@ -90,13 +113,29 @@ public final class InterpreterOutput {
 
         }
 
+        try await play(audio, on: device.objectID, speech: speech)
+    }
+
+    public func playRecording(_ audio: URL, outputID: String) async throws {
+        stop()
+        guard let device = Self.outputDevices().first(where: { $0.device.id == outputID }) else {
+            throw OutputError.deviceUnavailable
+        }
+        let speech = Speech()
+        current = speech
+        defer { if current === speech { stop() } }
+        try await play(audio, on: device.objectID, speech: speech)
+    }
+
+    private func play(_ audio: URL, on id: AudioObjectID, speech: Speech) async throws {
+        try Task.checkCancellation()
         let file = try AVAudioFile(forReading: audio)
         guard file.length > 0 else { throw OutputError.synthesisFailed }
 
         let engine = AVAudioEngine()
         speech.audio = engine
         let outputUnit = engine.outputNode.auAudioUnit
-        try outputUnit.setDeviceID(device.objectID)
+        try outputUnit.setDeviceID(id)
 
         let player = AVAudioPlayerNode()
         engine.attach(player)
@@ -109,7 +148,7 @@ public final class InterpreterOutput {
             played.continuation.finish()
         }
         try engine.start()
-        guard outputUnit.deviceID == device.objectID else { throw OutputError.deviceUnavailable }
+        guard outputUnit.deviceID == id else { throw OutputError.deviceUnavailable }
         speech.deviceObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { _ in

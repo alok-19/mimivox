@@ -7,10 +7,9 @@ public enum InterpreterVoice: String, CaseIterable, Sendable {
     static let directory = URL.applicationSupportDirectory
         .appending(path: "MimiVox/InterpreterVoice", directoryHint: .isDirectory)
 
+    @MainActor
     public static var available: [Self] {
-        let required = ["env/bin/python", "interpreter_voice.py", "ref.wav", "ref.txt",
-                        "model/model.safetensors", "model/speech_tokenizer/model.safetensors"]
-        return required.allSatisfy { FileManager.default.fileExists(atPath: directory.appending(path: $0).path) }
+        InterpreterVoiceSetup.isInstalled && VoiceReference.exists(at: VoiceReference.active(in: directory))
             ? [.system, .clone] : [.system]
     }
 }
@@ -22,10 +21,14 @@ final class LocalVoice {
     private let responses = Pipe()
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
 
-    init() throws {
+    init(reference: URL? = nil) throws {
         let root = InterpreterVoice.directory
         process.executableURL = root.appending(path: "env/bin/python")
-        process.arguments = ["-I", root.appending(path: "interpreter_voice.py").path, file.path]
+        guard let script = Bundle.module.url(forResource: "interpreter_voice", withExtension: "py") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let source = reference ?? VoiceReference.active(in: root)
+        process.arguments = ["-I", script.path, file.path, root.path, source.path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HF_HUB_OFFLINE": "1"]) { _, new in new }
         process.standardInput = requests
         process.standardOutput = responses

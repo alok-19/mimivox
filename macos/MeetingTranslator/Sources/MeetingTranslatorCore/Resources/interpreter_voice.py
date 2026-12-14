@@ -10,19 +10,19 @@ from mlx_audio.tts.utils import load_model
 
 
 def main() -> None:
-    root = Path(__file__).resolve().parent
+    root, reference = map(Path, sys.argv[2:4])
     output = Path(sys.argv[1])
     replies = sys.stdout
     with contextlib.redirect_stdout(sys.stderr):
         model = load_model(str(root / "model"))
-        transcript = (root / "ref.txt").read_text(encoding="utf-8-sig").strip()
+        transcript = (reference / "ref.txt").read_text(encoding="utf-8-sig").strip()
         for request in sys.stdin:
             text = json.loads(request)
             mx.random.seed(42)
             audio = list(
                 model.generate(
                     text=text,
-                    ref_audio=str(root / "ref.wav"),
+                    ref_audio=str(reference / "ref.wav"),
                     ref_text=transcript,
                     lang_code="japanese",
                     temperature=0.4,

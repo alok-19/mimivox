@@ -23,6 +23,21 @@ public final class InterpreterInput {
         onLevel: @escaping @MainActor @Sendable (Double) -> Void,
         onTurn: @escaping @MainActor @Sendable (Data) -> Void
     ) async throws {
+        try await startCapture(
+            inputID: inputID, sampleRate: InterpreterTurns.sampleRate, state: InterpreterTurns(),
+            consume: { detector, samples, level in (level, detector.append(samples)) },
+            receive: { level, turns in
+                onLevel(level)
+                for turn in turns { onTurn(turn) }
+            }
+        )
+    }
+
+    func startCapture<State: Sendable, Event: Sendable>(
+        inputID: String, sampleRate: Int, state: State,
+        consume: @escaping @Sendable (inout State, UnsafeBufferPointer<Float>, Double) -> Event?,
+        receive: @escaping @MainActor @Sendable (Event) -> Void
+    ) async throws {
         stop()
         let generation = generation
         guard await Self.hasMicrophoneAccess() else { throw InputError.permission }
@@ -37,13 +52,10 @@ public final class InterpreterInput {
         let unit = input.auAudioUnit
         try unit.setDeviceID(device.objectID)
 
-        try Self.installTap(on: input) { [weak self] level, turns in
+        try Self.installTap(on: input, sampleRate: sampleRate, state: state, consume: consume) { [weak self] event in
             Task { @MainActor in
                 guard let self, self.generation == generation else { return }
-                onLevel(level)
-                for turn in turns where self.generation == generation {
-                    onTurn(turn)
-                }
+                receive(event)
             }
         }
         do {
@@ -67,21 +79,22 @@ public final class InterpreterInput {
         engine.inputNode.removeTap(onBus: 0)
     }
 
-    nonisolated private static func installTap(
-        on input: AVAudioInputNode,
-        emit: @escaping @Sendable (Double, [Data]) -> Void
+    nonisolated private static func installTap<State: Sendable, Event: Sendable>(
+        on input: AVAudioInputNode, sampleRate: Int, state: State,
+        consume: @escaping @Sendable (inout State, UnsafeBufferPointer<Float>, Double) -> Event?,
+        emit: @escaping @Sendable (Event) -> Void
     ) throws {
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0,
             let target = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32,
-                sampleRate: Double(InterpreterTurns.sampleRate), channels: 1, interleaved: false
+                sampleRate: Double(sampleRate), channels: 1, interleaved: false
             ),
             let converter = AVAudioConverter(from: format, to: target)
         else { throw InputError.unavailable }
 
         let ratio = target.sampleRate / format.sampleRate
-        var detector = InterpreterTurns()
+        var state = state
         input.installTap(onBus: 0, bufferSize: 2_048, format: format) { pcm, _ in
             let capacity = AVAudioFrameCount((Double(pcm.frameLength) * ratio).rounded(.up)) + 32
             guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
@@ -98,8 +111,8 @@ public final class InterpreterInput {
 
             let samples = UnsafeBufferPointer(start: channel, count: Int(converted.frameLength))
             let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
-            let turns = detector.append(samples)
-            emit(min(1, max(0, Double(rms) * 8)), turns)
+            let level = min(1, max(0, Double(rms) * 8))
+            if let event = consume(&state, samples, level) { emit(event) }
         }
     }
 
@@ -180,7 +193,7 @@ public final class InterpreterInput {
     }
 }
 
-struct InterpreterTurns {
+struct InterpreterTurns: Sendable {
     static let sampleRate = 16_000
     private static let frameSize = sampleRate / 50
     private static let preRollFrames = 15

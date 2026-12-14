@@ -23,13 +23,23 @@ Japanese prompt. Kyoko is the default voice.
 
 ### Optional local voice
 
-Run `scripts/setup_interpreter_voice.sh reference.wav transcript.txt` from the checkout.
-Use your own clean 5 to 10 second mono 24 kHz 16-bit PCM recording and an exact UTF-8
-transcript. The script downloads an isolated MLX Audio environment and Qwen3-TTS model.
-It replaces the local reference in `~/Library/Application Support/MimiVox/InterpreterVoice`.
-The recording and transcript stay on the Mac. This directory is separate from meeting history.
-Select **Refresh devices**, then **My voice (local, experimental)**. The first turn loads the
-model. Use Kyoko if replies fall behind.
+1. In **Interpreter**, select your microphone and **Record my voice**.
+   On first use, select **Download voice model**. This requires `uv` and an internet
+   connection. The app installs MLX Audio and Qwen3-TTS separately from the caption models.
+2. Select Japanese or English. Select **Record** and read the line in a quiet room.
+   Select **Stop recording** after 5 seconds or let the recorder stop at 10 seconds.
+3. Correct the transcript if your words differed. Choose headphones or speakers under
+   **Listen on**. **Play recording** plays your original. **Preview Japanese** generates
+   a new sentence from the draft. Both bypass BlackHole.
+4. Select **Use this voice** to save and select the voice. **Cancel** leaves your previous
+   voice in place. Switch back to Kyoko in the Voice menu at any time.
+
+MimiVox stores your recording and transcript under
+`~/Library/Application Support/MimiVox/InterpreterVoice/Reference`. Meeting history
+settings do not remove them. Earlier installations may also have the original reference
+in the parent folder. For a file import, run
+`scripts/setup_interpreter_voice.sh reference.wav transcript.txt` with a 5 to 10 second
+mono 24 kHz 16-bit PCM recording and an exact UTF-8 transcript.
 
 ## Captions
 
