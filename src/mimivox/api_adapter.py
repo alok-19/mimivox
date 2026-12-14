@@ -1600,6 +1600,74 @@ async def api_dictate(request: Request, hint: str = "ja"):
     return JSONResponse({"text": result.text, "language": result.language})
 
 
+async def _run_interpreter_model(work, *args):
+    async with shared_mlx_lock():
+        task = asyncio.create_task(asyncio.to_thread(work, *args))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # Cancelling the request does not cancel the MLX worker thread.
+            with contextlib.suppress(Exception):
+                await task
+            raise
+
+
+def _model_directory(path: str) -> str:
+    cached = Path(path)
+    return str(cached.parent) if cached.is_file() else path
+
+
+@router.post("/interpret")
+async def api_interpret(request: Request):
+    from mimivox import dictation, interpreter
+    from mimivox.config import NOTES_MODEL_ID, WHISPER_MODEL
+    from mimivox.models_service import model_present
+
+    body = await _read_bounded_request_body(request, dictation.MAX_BYTES)
+    if body is None:
+        return JSONResponse(
+            {"message": f"Interpretation is limited to {dictation.MAX_SECONDS} seconds."},
+            status_code=413,
+        )
+    audio = dictation.decode_clip(body)
+    if isinstance(audio, str):
+        return JSONResponse({"message": audio}, status_code=400)
+    if not np.isfinite(audio).all():
+        return JSONResponse({"message": "Audio samples must be finite."}, status_code=400)
+    if np.max(np.abs(audio)) < 0.001:
+        return JSONResponse({"english": "", "japanese": ""})
+
+    paths = api_state.settings.get("model_paths") or {}
+    whisper_id = str(paths.get("whisper") or WHISPER_MODEL)
+    terms = get_effective_glossary(api_state.settings)
+    try:
+        ready, _, whisper_path = model_present(whisper_id)
+        if not ready or not whisper_path:
+            return JSONResponse(
+                {"message": "Download Whisper in Settings → Models to interpret speech."},
+                status_code=503,
+            )
+        whisper_path = _model_directory(whisper_path)
+        english = await _run_interpreter_model(interpreter.recognize, audio, whisper_path, terms)
+        if not english:
+            return JSONResponse({"english": "", "japanese": ""})
+        ready, _, notes_path = model_present(NOTES_MODEL_ID)
+        if not ready or not notes_path:
+            return JSONResponse(
+                {"message": "Download Qwen in Settings → Models to interpret speech."},
+                status_code=503,
+            )
+        result = await _run_interpreter_model(
+            interpreter.translate, english, _model_directory(notes_path), terms
+        )
+    except Exception:
+        return JSONResponse(
+            {"message": "Could not interpret the audio. Try recording the sentence again."},
+            status_code=500,
+        )
+    return JSONResponse({"english": result.english, "japanese": result.japanese})
+
+
 @router.post("/translate")
 async def api_translate(body: dict):
     if (not_ready := models_not_ready()) is not None:

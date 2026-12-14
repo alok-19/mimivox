@@ -50,37 +50,34 @@ async def test_run_uses_one_metal_inference_lock(monkeypatch, tmp_path):
 
 
 async def test_session_start_waits_for_the_lock_a_notes_call_holds(monkeypatch, tmp_path):
-    """A session starting mid-notes must not run Whisper beside the notes LLM."""
     from mimivox.config import shared_mlx_lock
 
-    monkeypatch.setattr(pipeline._models, "asr_lock", None)
-    monkeypatch.setattr(pipeline._models, "cat_lock", None)
-    blocked: list[bool] = []
+    calls: list[str] = []
 
-    async def _feed(*args, **kwargs):
+    async def feed(*args, **kwargs):
         return None
 
-    async def _asr(*args, **kwargs):
-        try:
-            await asyncio.wait_for(pipeline._models.asr_lock.acquire(), 0.05)
-        except TimeoutError:
-            blocked.append(True)
-        else:
-            pipeline._models.asr_lock.release()
-            blocked.append(False)
+    async def recognize(*args, **kwargs):
+        calls.append("recognize")
 
-    async def _display(*args, **kwargs):
+    async def display(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(pipeline, "feed_wav", _feed)
-    monkeypatch.setattr(pipeline, "asr_worker", _asr)
-    monkeypatch.setattr(pipeline, "display_worker", _display)
+    monkeypatch.setattr(pipeline, "preload_asr_model", lambda _: calls.append("preload"))
+    monkeypatch.setattr(pipeline, "feed_wav", feed)
+    monkeypatch.setattr(pipeline, "asr_worker", recognize)
+    monkeypatch.setattr(pipeline, "display_worker", display)
     monkeypatch.setattr(pipeline, "DATA_DIR", str(tmp_path))
 
-    async with shared_mlx_lock():  # a notes or dictation call in flight
-        await pipeline.run(wav_path="fixture.wav", live=False, asr_only=False, realtime_feed=False)
+    async with shared_mlx_lock():
+        session = asyncio.create_task(
+            pipeline.run(wav_path="fixture.wav", live=False, asr_only=False, realtime_feed=False)
+        )
+        await asyncio.sleep(0)
+        assert calls == []
 
-    assert blocked == [True]
+    await asyncio.wait_for(session, timeout=2)
+    assert calls == ["preload", "recognize"]
 
 
 async def test_partial_en_coordinator_bounded_and_versioned():

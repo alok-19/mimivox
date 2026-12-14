@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from mimivox.config import CAT_MODEL_ID, HAAS_JA_MODEL, WHISPER_MODEL
+from mimivox.config import CAT_MODEL_ID, HAAS_JA_MODEL, WHISPER_MODEL, shared_mlx_lock
 from mimivox.models_service import hub_repo_sizes
 
 FailureReason = Literal["offline", "disk_full", "error"]
@@ -289,7 +289,8 @@ class SetupManager:
         self._set(Loading())
         try:
             self.before_load()
-            await asyncio.get_running_loop().run_in_executor(None, self._load_models)
+            async with shared_mlx_lock():
+                await asyncio.to_thread(self._load_models)
         except Exception as exc:
             self._set(Failed("error", f"The models could not be loaded: {exc}"))
             return
