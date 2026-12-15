@@ -210,6 +210,10 @@ struct InterpreterFrames: Sendable {
 public struct InterpreterTurns {
     private static let frameBytes = 512 * MemoryLayout<Float>.stride
     static let batchBytes = 3 * frameBytes
+    private static let shortSilenceFrames = 13
+    private static let clauseSilenceFrames = 5
+    private static let clauseMinFrames = 78
+    private static let maxTurnFrames = 189
     private var audio = Data()
     private var onset = 0
     private var quiet = 0
@@ -237,7 +241,8 @@ public struct InterpreterTurns {
                 quiet += 1
             }
             let count = audio.count / Self.frameBytes
-            if quiet >= 13 || count >= 375 {
+            let silenceLimit = count >= Self.clauseMinFrames ? Self.clauseSilenceFrames : Self.shortSilenceFrames
+            if quiet >= silenceLimit || count >= Self.maxTurnFrames {
                 if voiced >= 4 {
                     result = Data(audio.dropLast(max(0, quiet - 4) * Self.frameBytes))
                 }

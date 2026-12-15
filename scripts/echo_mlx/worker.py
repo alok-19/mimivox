@@ -43,9 +43,8 @@ class Interpreter:
             self.reference = text, self.conditioner(soxr.resample(samples, rate, 16000))
         return self.reference
 
-    def interpret(self, samples, voice):
+    def interpret_stream(self, samples, voice):
         import numpy as np
-        import soundfile as sf
 
         if voice not in {"live", "saved", "system"}:
             raise ValueError("Unknown interpreter voice.")
@@ -53,24 +52,63 @@ class Interpreter:
         if wave.size > 480000 or not np.isfinite(wave).all():
             raise ValueError("Invalid microphone audio.")
         if wave.size < 4000 or not np.any(wave):
-            return EMPTY
+            yield {"type": "done", "empty": True}
+            return
         try:
             ext = self.translator.extract(wave)
         except ValueError:
-            return EMPTY
-        result = dict(english=ext["src_line"], japanese=ext["tgt_raw"], wav="")
+            yield {"type": "done", "empty": True}
+            return
+        yield {"type": "text", "english": ext["src_line"], "japanese": ext["tgt_raw"]}
         if voice == "system":
-            return result
+            yield {"type": "done"}
+            return
         if voice == "saved":
             text, prompt = self.saved_prompt()
             ext["src_line"] = text
         else:
             prompt = self.conditioner(wave)
         try:
-            tokens = self.voice.generate(ext, prompt.tokens)
+            emitted = 0
+            for index, chunk in enumerate(
+                self.acoustic.stream(self.voice.stream(ext, prompt.tokens), *prompt)
+            ):
+                if not len(chunk) or not np.isfinite(chunk).all():
+                    continue
+                if index == 0 and np.max(np.abs(chunk)) < 1e-4:
+                    yield {"type": "done", "empty": True}
+                    return
+                emitted += len(chunk)
+                pcm = np.asarray(chunk, dtype="<f4").tobytes()
+                yield {"type": "audio", "pcm": base64.b64encode(pcm).decode("ascii")}
         except ValueError:
-            return EMPTY
-        audio = self.acoustic.render(tokens, *prompt)
+            yield {"type": "done", "empty": True}
+            return
+        if emitted < 12000:
+            yield {"type": "done", "empty": True}
+            return
+        yield {"type": "done"}
+
+    def interpret(self, samples, voice):
+        import numpy as np
+        import soundfile as sf
+
+        english = ""
+        japanese = ""
+        chunks = []
+        for event in self.interpret_stream(samples, voice):
+            kind = event.get("type")
+            if kind == "text":
+                english = event["english"]
+                japanese = event["japanese"]
+            elif kind == "audio":
+                chunks.append(np.frombuffer(base64.b64decode(event["pcm"]), dtype="<f4"))
+            elif kind == "done" and event.get("empty"):
+                return EMPTY
+        result = dict(english=english, japanese=japanese, wav="")
+        if voice == "system" or not chunks:
+            return result
+        audio = np.concatenate(chunks) if len(chunks) > 1 else chunks[0]
         if len(audio) < 12000 or not np.isfinite(audio).all() or np.max(np.abs(audio)) < 1e-4:
             return EMPTY
         buf = io.BytesIO()
@@ -100,10 +138,10 @@ def main():
     for line in sys.stdin:
         try:
             request = json.loads(line)
-            result = engine.interpret(request["samples"], request["voice"])
+            for event in engine.interpret_stream(request["samples"], request["voice"]):
+                send(event)
         except Exception as exc:
-            result = {"error": f"Echo MLX could not process this phrase. {exc}"}
-        send(result)
+            send({"error": f"Echo MLX could not process this phrase. {exc}"})
 
 
 if __name__ == "__main__":

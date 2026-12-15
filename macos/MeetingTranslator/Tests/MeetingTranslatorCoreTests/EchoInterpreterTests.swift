@@ -41,6 +41,48 @@ final class EchoInterpreterTests: XCTestCase {
     }
 
     @MainActor
+    func testStreamingWorkerDeliversTextBeforeAudioChunksAndBuildsWAV() async throws {
+        let root = try fixture("""
+        printf '{"ready":true}\n'
+        while IFS= read -r request; do
+            printf '{"type":"text","english":"Hello","japanese":"こんにちは"}\n'
+            printf '{"type":"audio","pcm":"AAAAgAAAAD8="}\n'
+            printf '{"type":"audio","pcm":"AAAAPwAAAEA="}\n'
+            printf '{"type":"done"}\n'
+        done
+        """)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let interpreter = EchoInterpreter(root: root)
+        defer { interpreter.stop() }
+        try await interpreter.start()
+
+        var events: [String] = []
+        var receivedPCM = Data()
+        let nonEmpty = try await interpreter.interpret(
+            Data([1, 2, 3, 4]),
+            voice: "live",
+            onText: { en, ja in
+                events.append("text:\(en):\(ja)")
+            },
+            onAudio: { pcm in
+                events.append("audio:\(pcm.count)")
+                receivedPCM.append(pcm)
+            }
+        )
+        XCTAssertTrue(nonEmpty)
+        XCTAssertEqual(events, ["text:Hello:こんにちは", "audio:8", "audio:8"])
+        XCTAssertEqual(receivedPCM.count, 16)
+
+        let turn = try await interpreter.interpret(Data([1, 2, 3, 4]), voice: "live")
+        XCTAssertEqual(turn.english, "Hello")
+        XCTAssertEqual(turn.japanese, "こんにちは")
+        XCTAssertEqual(turn.wav.prefix(4), Data("RIFF".utf8))
+        XCTAssertEqual(turn.wav.dropFirst(8).prefix(4), Data("WAVE".utf8))
+        XCTAssertEqual(turn.wav.count, 44 + 16)
+    }
+
+    @MainActor
     func testCancelWhileWorkerStarts() async throws {
         let root = try fixture("""
         IFS= read -r request

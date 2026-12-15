@@ -37,10 +37,23 @@ final class InterpreterInputTests: XCTestCase {
     func testLongTurnsAreBounded() {
         var turns = InterpreterTurns()
         let audio = block(0.04)
-        for _ in 0..<124 {
-            XCTAssertNil(turns.append(audio, scores: [1,1,1]))
+        for _ in 0..<62 {
+            XCTAssertNil(turns.append(audio, scores: [1, 1, 1]))
         }
-        XCTAssertEqual(turns.append(audio, scores: [1,1,1])?.count, 12 * 16000 * 4)
+        XCTAssertEqual(turns.append(audio, scores: [1, 1, 1])?.count, 189 * 512 * 4)
+    }
+
+    func testLongSpeechSplitsOnBriefClausePause() {
+        var turns = InterpreterTurns()
+        let spoken = [0.85, 0.9, 0.88]
+        let silent = [0.01, 0.02, 0.01]
+        for _ in 0..<26 {
+            XCTAssertNil(turns.append(block(0.04), scores: spoken))
+        }
+        XCTAssertNil(turns.append(block(0.001), scores: silent))
+        let split = turns.append(block(0.001), scores: silent)
+        XCTAssertNotNil(split)
+        XCTAssertFalse(turns.detecting)
     }
 
     private func block(_ value: Float) -> Data {

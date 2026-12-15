@@ -127,9 +127,14 @@ final class InterpreterSession {
         echo.stop()
     }
 
+    private enum PlaybackItem: Sendable {
+        case pcm(Data)
+        case system(String)
+    }
+
     private func run(_ store: TranslatorStore, mic: String, sink: String, voice: Voice) async throws {
         let clips = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(5))
-        let speech = AsyncStream<EchoTurn>.makeStream(bufferingPolicy: .bufferingOldest(5))
+        let speech = AsyncStream<PlaybackItem>.makeStream(bufferingPolicy: .bufferingOldest(64))
         defer {
             clips.continuation.finish()
             speech.continuation.finish()
@@ -184,18 +189,18 @@ final class InterpreterSession {
         defer { detection.cancel() }
         playback = Task {
             do {
-                for await result in speech.stream {
+                for await item in speech.stream {
                     try Task.checkCancellation()
-                    speaking = true
-                    if voice == .system {
-                        try await output.speak(result.japanese, outputID: sink, voice: .system)
-                    } else {
-                        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).wav")
-                        defer { try? FileManager.default.removeItem(at: file) }
-                        try result.wav.write(to: file, options: .atomic)
-                        try await output.playRecording(file, outputID: sink)
+                    switch item {
+                    case .pcm(let pcm):
+                        try output.enqueuePCM(pcm, outputID: sink) { active in
+                            self.speaking = active
+                        }
+                    case .system(let text):
+                        speaking = true
+                        try await output.speak(text, outputID: sink, voice: .system)
+                        speaking = false
                     }
-                    speaking = false
                 }
             } catch {
                 if !Task.isCancelled {
@@ -207,21 +212,41 @@ final class InterpreterSession {
         for await clip in clips.stream {
             try Task.checkCancellation()
             translating = true
-            let result = try await echo.interpret(clip, voice: voice.rawValue)
+            var sawEnglish = false
+            var sawJapanese = false
+            var dropped = false
+            let nonEmpty = try await echo.interpret(
+                clip,
+                voice: voice.rawValue,
+                onText: { english, japanese in
+                    sawEnglish = !english.isEmpty
+                    sawJapanese = !japanese.isEmpty
+                    guard sawEnglish, sawJapanese else { return }
+                    message = nil
+                    turn = (english, japanese)
+                    if voice == .system {
+                        if case .dropped = speech.continuation.yield(.system(japanese)) {
+                            dropped = true
+                        }
+                    }
+                },
+                onAudio: { pcm in
+                    if case .dropped = speech.continuation.yield(.pcm(pcm)) {
+                        dropped = true
+                    }
+                }
+            )
             translating = false
             try Task.checkCancellation()
-            guard !result.english.isEmpty else {
-                message = "Speech detected, but no words recognized. Try again closer to the microphone."
-                continue
-            }
-            guard !result.japanese.isEmpty else {
-                message = "No Japanese translation. Please repeat the sentence."
-                continue
-            }
-            message = nil
-            turn = (result.english, result.japanese)
-            if case .dropped = speech.continuation.yield(result) {
+            if dropped {
                 throw Failure("Speech playback fell behind. Start again and repeat the last sentences.")
+            }
+            if !nonEmpty {
+                if !sawEnglish {
+                    message = "Speech detected, but no words recognized. Try again closer to the microphone."
+                } else {
+                    message = "No Japanese translation. Please repeat the sentence."
+                }
             }
         }
     }

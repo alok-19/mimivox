@@ -250,3 +250,64 @@ class Acoustic:
             raise ValueError("Expected two mel frames per prompt token")
         mel = self.flow.mel(tokens, prompt_tokens, prompt_feat, embedding)
         return np.asarray(self.hift.wave(mel)).reshape(-1)
+
+    def stream(self, token_iter, prompt_tokens, prompt_feat, embedding):
+        """Yield smooth 24 kHz mono float32 chunks as speech tokens arrive."""
+        prompt_tokens = np.asarray(prompt_tokens, dtype=np.int32).reshape(-1)
+        prompt_feat = np.asarray(prompt_feat, dtype=np.float32).reshape(-1, 80)
+        embedding = np.asarray(embedding, dtype=np.float32).reshape(192)
+        overlap_samples = 480
+        fade = 0.5 * (
+            1.0
+            - np.cos(np.pi * (np.arange(overlap_samples, dtype=np.float32) + 0.5) / overlap_samples)
+        )
+        first_chunk = 28
+        chunk_size = 64
+        lookahead = 4
+        prompt_tail = 25
+        hift_context = 4
+
+        tokens = []
+        emitted = 0
+        next_emit = first_chunk + lookahead
+        p_tok = prompt_tokens
+        p_mel = prompt_feat
+        hift_ctx = None
+        held = None
+
+        def render_slice(use_tokens, trim_lookahead):
+            mel = self.flow.mel(use_tokens, p_tok, p_mel, embedding)
+            if trim_lookahead:
+                mel = mel[:, : -2 * trim_lookahead]
+            mel_np = np.asarray(mel[0])
+            if hift_ctx is not None:
+                full_mel = mx.concatenate((mx.array(hift_ctx)[None], mel), axis=1)
+                wav = np.asarray(self.hift.wave(full_mel)).reshape(-1)
+                prefix = (len(hift_ctx) - 1) * overlap_samples
+                wav = wav[prefix:]
+                wav[:overlap_samples] = held * (1.0 - fade) + wav[:overlap_samples] * fade
+            else:
+                wav = np.asarray(self.hift.wave(mel)).reshape(-1)
+            return wav, mel_np
+
+        for token in token_iter:
+            tokens.append(token)
+            if len(tokens) == next_emit:
+                use_tokens = np.array(tokens[emitted:], dtype=np.int32)
+                wav, mel_np = render_slice(use_tokens, lookahead)
+                keep_end = len(tokens) - lookahead
+                tail_start = max(0, keep_end - prompt_tail)
+                p_tok = np.array(tokens[tail_start:keep_end], dtype=np.int32)
+                p_mel = mel_np[-2 * len(p_tok) :]
+                hift_ctx = mel_np[-hift_context:]
+                held = wav[-overlap_samples:].copy()
+                yield wav[:-overlap_samples]
+                emitted = keep_end
+                next_emit = emitted + chunk_size + lookahead
+
+        if emitted < len(tokens):
+            use_tokens = np.array(tokens[emitted:], dtype=np.int32)
+            wav, _ = render_slice(use_tokens, 0)
+            yield wav
+        elif held is not None:
+            yield held

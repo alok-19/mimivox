@@ -171,7 +171,7 @@ class Voice:
         )
         return embeddings, len(target.ids)
 
-    def generate(self, ext, prompt_tokens):
+    def stream(self, ext, prompt_tokens):
         embeddings, steps = self.conditioning(ext, prompt_tokens)
         model = self.model
         cache = [KVCache() for _ in model.qwen.layers]
@@ -183,7 +183,10 @@ class Voice:
             if token >= SPEECH_VOCAB_SIZE:
                 break
             tokens.append(token)
+            yield token
             embeddings = model.speech_embedding.weight[token][None, None]
         if not tokens:
             raise ValueError("The voice model returned no speech codes. Try a longer recording.")
-        return np.array(tokens, dtype=np.int32)
+
+    def generate(self, ext, prompt_tokens):
+        return np.array(list(self.stream(ext, prompt_tokens)), dtype=np.int32)
