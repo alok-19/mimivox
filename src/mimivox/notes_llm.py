@@ -30,14 +30,14 @@ def loaded_id() -> str | None:
     return _loaded_id
 
 
-def load(model_id: str = NOTES_MODEL_ID) -> None:
+def load(model_id: str = NOTES_MODEL_ID, *, local_path: str | None = None) -> None:
     global _model, _tokenizer, _loaded_id
     with _lock:
         if _model is not None and _loaded_id == model_id:
             return
         from mlx_lm import load as mlx_load
 
-        _model, _tokenizer = mlx_load(model_id)
+        _model, _tokenizer = mlx_load(local_path or model_id)
         _loaded_id = model_id
 
 

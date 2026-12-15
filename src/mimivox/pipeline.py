@@ -773,7 +773,7 @@ async def run(
     # Both models execute on Metal. Concurrent inference causes severe memory
     # contention on 16 GB machines; with clause-sized ASR work, serialization
     # has better and far more predictable end-to-end throughput.
-    shared_mlx_lock()
+    mlx_lock = shared_mlx_lock()
 
     # The source language's model, unless settings.asr_model_live / asr_model_id
     # names another one.
@@ -789,11 +789,13 @@ async def run(
     llm = None if pair.uses_cat else pair_translate.translator_for(pair)
     if llm is not None:
         print(f"⏳ Translator ({pair.code}): {pair_translate.NOTES_MODEL_ID}")
-        await asyncio.get_running_loop().run_in_executor(None, llm.load)
+        async with mlx_lock:
+            await asyncio.to_thread(llm.load)
         print("   ✅ ready")
     # Idempotent: a model already loaded at boot returns from its cache.
     print(f"⏳ Preload ASR: {model_id}")
-    await asyncio.get_running_loop().run_in_executor(None, preload_asr_model, model_id)
+    async with mlx_lock:
+        await asyncio.to_thread(preload_asr_model, model_id)
     print("   ✅ ready")
 
     # Live sessions tighten VAD endpointing to cut perceived latency.

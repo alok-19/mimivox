@@ -52,6 +52,11 @@ enum SnapshotCatalog {
         let idle = SnapshotState(status: Fixtures.status("idle"), setup: .ready, helperPhase: ready)
         return [
             app("home-ready", .home, state: idle),
+            SnapshotScreen(name: "interpreter-recorder", size: CGSize(width: 510, height: 420)) {
+                AnyView(VoiceRecorderSheet(mic: "", microphoneName: "MacBook Air Microphone", onSaved: {}))
+            },
+            app("interpreter", .interpreter, state: idle),
+            app("interpreter-min", .interpreter, size: minimumWindow, state: idle),
             app("home-ready-min", .home, size: minimumWindow, state: idle),
             app(
                 "home-setup", .home,

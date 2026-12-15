@@ -3,6 +3,44 @@
 What MimiVox does beyond plain captions, and the API or setting behind each feature. The macOS
 app's own how-to table is in [macos/README.md](../macos/README.md#using-it).
 
+## Interpreter on macOS
+
+Download Whisper and Qwen3 in **Settings → Models**. Select **Interpreter** in the sidebar.
+
+1. Select **Speak** for outgoing speech. Select **Interpreter** to also see English captions
+   for Japanese system audio. For both directions, end any existing Live session, turn off
+   Read Aloud, and use the built-in system audio capture option on macOS 14.2 or later.
+2. Select your physical microphone. Choose headphones as the Japanese output for a private
+   **Test voice**. For a call, select **BlackHole 2ch** here and as the call's microphone.
+   The test plays through the selected device, including into a call.
+3. Select **Start**. Speak English and pause between thoughts. **Stop** cancels queued speech.
+   Leaving this screen also stops the interpreter. The incoming Live session uses the usual
+   meeting history settings. Outgoing microphone clips stay in memory.
+
+The local helper accepts mono float32 PCM at 16 kHz on authenticated `POST /api/interpret`.
+It returns `english` and `japanese` strings. Each turn uses the glossary and a polite spoken
+Japanese prompt. Kyoko is the default voice.
+
+### Optional local voice
+
+1. In **Interpreter**, select your microphone and **Record my voice**.
+   On first use, select **Download voice model**. This requires `uv` and an internet
+   connection. The app installs MLX Audio and Qwen3-TTS separately from the caption models.
+2. Select Japanese or English. Select **Record** and read the line in a quiet room.
+   Select **Stop recording** after 5 seconds or let the recorder stop at 10 seconds.
+3. Correct the transcript if your words differed. Choose headphones or speakers under
+   **Listen on**. **Play recording** plays your original. **Preview Japanese** generates
+   a new sentence from the draft. Both bypass BlackHole.
+4. Select **Use this voice** to save and select the voice. **Cancel** leaves your previous
+   voice in place. Switch back to Kyoko in the Voice menu at any time.
+
+MimiVox stores your recording and transcript under
+`~/Library/Application Support/MimiVox/InterpreterVoice/Reference`. Meeting history
+settings do not remove them. Earlier installations may also have the original reference
+in the parent folder. For a file import, run
+`scripts/setup_interpreter_voice.sh reference.wav transcript.txt` with a 5 to 10 second
+mono 24 kHz 16-bit PCM recording and an exact UTF-8 transcript.
+
 ## Captions
 
 - **Context translation.** CAT gets the previous three lines, so pronouns and dropped subjects
