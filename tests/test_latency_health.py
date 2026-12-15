@@ -22,6 +22,7 @@ from mimivox.latency_health import (
     parse_pmset_therm,
 )
 from mimivox.session_control import SessionControl
+from mimivox.utterance import Utterance
 
 
 def test_state_enters_and_clears_with_hysteresis():
@@ -149,8 +150,7 @@ async def test_debug_delay_parses_and_counts_down():
 
 def _audio_item(seconds: float, end_s: float, skip: bool | None = None):
     audio = np.full(int(seconds * SAMPLE_RATE), 0.1, dtype=np.float32)
-    item = (audio, time.perf_counter(), end_s, 0.0)
-    return item if skip is None else (*item, skip)
+    return Utterance(audio, time.perf_counter(), end_s, 0.0, bool(skip))
 
 
 def _control() -> tuple[SessionControl, list[dict]]:
@@ -226,7 +226,8 @@ async def test_fast_catch_up_flags_queued_audio_and_survives_sentinel():
     result = apply_catch_up(control)
     assert result.translations_skipped == 1
     first, second, sentinel = (control.asr_q.get_nowait() for _ in range(3))
-    assert first[4] is True and len(second) == 4 and sentinel is None
+    assert first.skip_translation is True and second.skip_translation is False
+    assert sentinel is None
 
 
 async def test_live_speech_merged_after_a_catch_up_is_still_translated():
@@ -238,7 +239,7 @@ async def test_live_speech_merged_after_a_catch_up_is_still_translated():
     apply_catch_up(control)
     await enqueue_asr(control.asr_q, _audio_item(2, 8.0), drop_oldest_when_full=True)
     (merged,) = (control.asr_q.get_nowait() for _ in range(control.asr_q.qsize()))
-    assert merged[2] == 8.0 and len(merged) == 4
+    assert merged.audio_end_s == 8.0 and merged.skip_translation is False
 
 
 async def test_skip_catch_up_records_every_dropped_span_as_a_gap():
@@ -257,7 +258,7 @@ async def test_skip_catch_up_records_every_dropped_span_as_a_gap():
     ]
     assert len(saved) == 2 and all(n == 3 * SAMPLE_RATE for n in saved.values())
     kept = [control.asr_q.get_nowait() for _ in range(2)]
-    assert kept[0][2] == 9.0 and kept[1] is None
+    assert kept[0].audio_end_s == 9.0 and kept[1] is None
     assert control.skip_ahead_requested is True
     snap = control.latency_snapshot()
     assert (snap.gaps, snap.gap_audio_s) == (2, pytest.approx(6.0))

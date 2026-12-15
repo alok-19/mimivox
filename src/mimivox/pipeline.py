@@ -33,7 +33,6 @@ from mimivox.config import (
     ASR_Q_STALE_WAIT_S,
     DATA_DIR,
     HEALTH_BEHIND_CLEAR_S,
-    SAMPLE_RATE,
     ASRResult,
     _models,
     apply_live_vad_overrides,
@@ -53,6 +52,7 @@ from mimivox.translate import (
     normalize_punctuation,
     translation_cache_key,
 )
+from mimivox.utterance import Utterance
 from mimivox.vad import load_vad_model
 
 
@@ -107,20 +107,12 @@ async def asr_worker(
             control.queue_depth = asr_q.qsize()
             await control.wait_while_paused()
 
-        if isinstance(item, tuple) and len(item) >= 3:
-            audio, enqueue_t, audio_end_s = item[0], float(item[1]), float(item[2])
-            vad_wait_s = float(item[3]) if len(item) >= 4 else 0.0
-            skip_translation = bool(item[4]) if len(item) >= 5 else False
-        else:
-            audio, enqueue_t = item[0], float(item[1])
-            audio_end_s = max(0.0, enqueue_t - session_start)
-            vad_wait_s = 0.0
-            skip_translation = False
+        utterance: Utterance = item
 
         # Time the utterance sat in asr_q before we picked it up. With a single
         # ASR worker, this is non-zero only when the previous chunk's decode
         # overran the next utterance's arrival (ASR behind realtime).
-        queue_wait_s = max(0.0, time.perf_counter() - enqueue_t)
+        queue_wait_s = max(0.0, time.perf_counter() - utterance.enqueued_at)
 
         # Live catch-up only: if this chunk is already stale and fresher audio
         # is waiting, merge the ordered backlog into one larger Whisper pass.
@@ -132,7 +124,7 @@ async def asr_worker(
             and queue_wait_s >= ASR_Q_STALE_WAIT_S
             and asr_q.qsize() > 0
         ):
-            rest: list = []
+            rest: list[Utterance | None] = []
             while True:
                 try:
                     rest.append(asr_q.get_nowait())
@@ -141,24 +133,23 @@ async def asr_worker(
             audio_rest = [x for x in rest if x is not None]
             sentinel = any(x is None for x in rest)
             if audio_rest:
-                merged = coalesce_asr_items([item, *audio_rest])
+                merged = coalesce_asr_items([utterance, *audio_rest])
                 for _ in rest:
                     asr_q.task_done()
                 if sentinel:
                     asr_q.put_nowait(None)
                 if merged is not None:
-                    item = merged
-                    audio = item[0]
-                    enqueue_t = float(item[1])
-                    audio_end_s = float(item[2])
-                    vad_wait_s = float(item[3]) if len(item) >= 4 else 0.0
-                    skip_translation = bool(item[4]) if len(item) >= 5 else False
-                    queue_wait_s = max(0.0, time.perf_counter() - enqueue_t)
+                    utterance = merged
+                    queue_wait_s = max(0.0, time.perf_counter() - utterance.enqueued_at)
             else:
                 for x in rest:
                     asr_q.put_nowait(x)
 
-        duration_s = float(len(audio)) / float(SAMPLE_RATE) if len(audio) else 0.0
+        audio = utterance.audio
+        audio_end_s = utterance.audio_end_s
+        vad_wait_s = utterance.vad_wait_s
+        skip_translation = utterance.skip_translation
+        duration_s = utterance.duration_s
         # Prefer audio-timeline start (end of chunk minus utterance length).
         timeline_s = max(0.0, float(audio_end_s) - duration_s)
         ts = f"{int(timeline_s // 60):02d}:{int(timeline_s % 60):02d}"
