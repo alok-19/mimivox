@@ -301,9 +301,8 @@ _LONG_PHRASE_PROMPT = (
 )
 
 # Instruct LLM for meeting notes / Ask (lazy-loaded, optional download).
-NOTES_MODEL_ID = (
-    os.environ.get("MIMIVOX_NOTES_MODEL") or "mlx-community/Qwen3-4B-Instruct-2507-4bit"
-)
+DEFAULT_NOTES_MODEL_ID = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+NOTES_MODEL_ID = os.environ.get("MIMIVOX_NOTES_MODEL") or DEFAULT_NOTES_MODEL_ID
 
 
 # ---------------------------------------------------------------------------

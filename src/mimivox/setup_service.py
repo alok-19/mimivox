@@ -37,8 +37,9 @@ FailureReason = Literal["offline", "disk_full", "error"]
 
 # Sizes of the pinned models, used when the Hub metadata call is unavailable.
 PINNED_MODEL_BYTES: dict[str, int] = {
-    "LibraxisAI/whisper-large-v3-turbo-mlx-q8": 916_174_573,
-    "hotchpotch/CAT-Translate-1.4b-mlx-q4": 798_693_535,
+    WHISPER_MODEL: 916_174_573,
+    HAAS_JA_MODEL: 728_186_725,
+    CAT_MODEL_ID: 798_693_535,
 }
 _UNKNOWN_MODEL_BYTES = 1_000_000_000
 _DISK_MARGIN = 1.05

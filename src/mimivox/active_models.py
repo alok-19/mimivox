@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from mimivox.config import CAT_MODEL_ID, HAAS_JA_MODEL, NOTES_MODEL_ID, WHISPER_MODEL
+from mimivox.config import (
+    CAT_MODEL_ID,
+    DEFAULT_NOTES_MODEL_ID,
+    HAAS_JA_MODEL,
+    NOTES_MODEL_ID,
+    WHISPER_MODEL,
+)
 from mimivox.languages import LanguagePair
 
 _LABELS = {
     HAAS_JA_MODEL: "Haas-ja",
     WHISPER_MODEL: "Whisper turbo",
     CAT_MODEL_ID: "CAT-Translate",
-    "mlx-community/Qwen3-4B-Instruct-2507-4bit": "Qwen3 4B",
+    DEFAULT_NOTES_MODEL_ID: "Qwen3 4B",
 }
 
 

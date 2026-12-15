@@ -373,3 +373,8 @@ def test_models_download_route_delegates_to_setup_when_not_ready(monkeypatch):
     monkeypatch.setattr(setup_manager, "download", fake_download)
     r = _client().post("/api/models/download")
     assert r.status_code == 200 and r.json()["setup"]["phase"] == "downloading"
+
+
+def test_every_default_setup_repo_has_a_pinned_size():
+    """Offline, setup sizes the download from PINNED_MODEL_BYTES; a missing repo counts as 1 GB."""
+    assert set(SetupManager().repo_ids()) == set(setup_service.PINNED_MODEL_BYTES)
