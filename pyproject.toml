@@ -46,11 +46,11 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 extend-exclude = ["build"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF100"]
 # The formatter owns code width; long string literals and comments stay as written.
 # zip(strict=) would turn silent truncation into a runtime error; opt in per call.
 ignore = ["E501", "B905"]

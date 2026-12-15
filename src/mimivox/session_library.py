@@ -28,7 +28,7 @@ import json
 import re
 import sqlite3
 import unicodedata
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -97,7 +97,7 @@ def _started_ts(started_at: str) -> float:
     except ValueError:
         return 0.0
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.timestamp()
 
 
@@ -224,13 +224,13 @@ def parse_when(value: str | None, *, end: bool) -> float | None:
     text = value.strip()
     try:
         if len(text) == 10:
-            dt = datetime.combine(date.fromisoformat(text), time.min, tzinfo=timezone.utc)
+            dt = datetime.combine(date.fromisoformat(text), time.min, tzinfo=UTC)
             return (dt + timedelta(days=1)).timestamp() if end else dt.timestamp()
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError(f"invalid date: {value!r}") from exc
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.timestamp()
 
 

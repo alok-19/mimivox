@@ -23,7 +23,7 @@ import contextlib
 import os
 import shutil
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -64,12 +64,12 @@ def _parse_time(raw: Any, fallback_path: Path | None = None) -> datetime | None:
     if isinstance(raw, str):
         try:
             parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
         except ValueError:
             pass
     if fallback_path is not None:
         try:
-            return datetime.fromtimestamp(fallback_path.stat().st_mtime, timezone.utc)
+            return datetime.fromtimestamp(fallback_path.stat().st_mtime, UTC)
         except OSError:
             return None
     return None
@@ -86,7 +86,7 @@ def purge_expired(
     days = RETENTION_POLICIES.get(normalize_retention(policy))
     if not days:  # forever (None) or none (0: nothing new is saved, old ones stay)
         return []
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=days)
     deleted: list[str] = []
     for entry in session_archive.list_sessions():

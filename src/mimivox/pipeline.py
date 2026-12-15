@@ -482,7 +482,7 @@ async def display_worker(
                 loop.call_soon_threadsafe(sse_broadcast, {"kind": "en_token", "text": t})
         else:
 
-            def on_token(t: str) -> None:  # noqa: F811
+            def on_token(t: str) -> None:
                 pass
 
         await debug_delay.apply("cat")

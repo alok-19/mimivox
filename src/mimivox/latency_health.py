@@ -31,13 +31,13 @@ _EWMA_ALPHA = 0.4
 _MIN_RTF_SAMPLES = 2
 
 
-class HealthState(str, enum.Enum):
+class HealthState(enum.StrEnum):
     OK = "ok"
     BEHIND = "behind"
     OVERLOADED = "overloaded"
 
 
-class CatchUpMode(str, enum.Enum):
+class CatchUpMode(enum.StrEnum):
     """What a catch-up does with queued work.
 
     FAST   keep every queued utterance, but skip its translation (JA stays on

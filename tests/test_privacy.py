@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -15,7 +15,7 @@ from mimivox import privacy, session_archive
 from mimivox.api_adapter import APISessionState, api_state, router
 from mimivox.session_control import SessionControl
 
-NOW = datetime(2026, 6, 30, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 6, 30, 12, 0, tzinfo=UTC)
 
 
 def _root(monkeypatch, tmp_path: Path) -> Path:
@@ -190,7 +190,7 @@ def test_changing_policy_expires_immediately(tmp_path, monkeypatch):
     monkeypatch.setattr("mimivox.api_adapter.refresh_glossary_from_settings", lambda s: None)
     monkeypatch.setattr(api_state, "settings", {"retention_policy": "forever"})
     session_archive.archive_session(
-        "ancient", [], started_at=(datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+        "ancient", [], started_at=(datetime.now(UTC) - timedelta(days=3)).isoformat()
     )
     _client().post("/api/settings", json={"retention_policy": "1d"})
     assert session_archive.list_sessions() == []
@@ -199,7 +199,7 @@ def test_changing_policy_expires_immediately(tmp_path, monkeypatch):
 def test_sweeper_applies_current_policy(tmp_path, monkeypatch):
     _root(monkeypatch, tmp_path)
     session_archive.archive_session(
-        "ancient", [], started_at=(datetime.now(timezone.utc) - timedelta(days=9)).isoformat()
+        "ancient", [], started_at=(datetime.now(UTC) - timedelta(days=9)).isoformat()
     )
     sweeper = privacy.RetentionSweeper(lambda: {"retention_policy": "7d"}, interval_s=3600)
     assert sweeper.sweep() == ["ancient"]
