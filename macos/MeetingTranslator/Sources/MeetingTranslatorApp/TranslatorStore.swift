@@ -527,10 +527,6 @@ final class TranslatorStore: ObservableObject {
         try await api.speechActivity(samples, stream: stream)
     }
 
-    func interpret(_ samples: Data, preview: Bool = false) async throws -> MeetingTranslatorAPIClient.InterpretedTurn {
-        try await api.interpret(samples: samples, preview: preview)
-    }
-
     /// - Parameter app: capture only this app's audio (the "Start captions for
     ///   <App>?" prompt). Nil follows the include/exclude rules in Settings.
     /// - Parameter override: start this source without changing the picked one.

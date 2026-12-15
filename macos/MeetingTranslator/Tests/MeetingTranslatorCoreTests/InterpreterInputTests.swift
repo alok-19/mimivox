@@ -34,15 +34,12 @@ final class InterpreterInputTests: XCTestCase {
         XCTAssertNil(turns.append(noise, scores: silent))
     }
 
-    func testPreviewDoesNotEndSpeechAndLongTurnsAreBounded() {
+    func testLongTurnsAreBounded() {
         var turns = InterpreterTurns()
-        var previews = 0
         let audio = block(0.04)
         for _ in 0..<124 {
             XCTAssertNil(turns.append(audio, scores: [1,1,1]))
-            if turns.preview != nil { previews += 1 }
         }
-        XCTAssertGreaterThan(previews, 1)
         XCTAssertEqual(turns.append(audio, scores: [1,1,1])?.count, 12 * 16000 * 4)
     }
 

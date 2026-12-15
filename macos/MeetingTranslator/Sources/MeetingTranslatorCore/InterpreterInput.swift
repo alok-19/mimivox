@@ -214,15 +214,12 @@ public struct InterpreterTurns {
     private var onset = 0
     private var quiet = 0
     private var voiced = 0
-    private var nextPreview = 32
     public var detecting: Bool { voiced > 0 }
-    public private(set) var preview: Data?
 
     public init() {}
 
     public mutating func append(_ frames: Data, scores: [Double]) -> Data? {
         precondition(frames.count == Self.batchBytes && scores.count == 3)
-        preview = nil
         var result: Data?
         for (index, score) in scores.enumerated() {
             let start = frames.startIndex + index * Self.frameBytes
@@ -245,9 +242,6 @@ public struct InterpreterTurns {
                     result = Data(audio.dropLast(max(0, quiet - 4) * Self.frameBytes))
                 }
                 self = Self()
-            } else if count >= nextPreview && quiet == 0 {
-                preview = audio
-                nextPreview = count + 32
             }
         }
         return result

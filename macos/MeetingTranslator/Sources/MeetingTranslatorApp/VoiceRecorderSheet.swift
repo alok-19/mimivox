@@ -3,15 +3,14 @@ import SwiftUI
 
 struct VoiceRecorderSheet: View {
     private enum Phase {
-        case setup, installing, ready, starting, recording, review, listening, synthesizing
+        case ready, starting, recording, review, listening, synthesizing
     }
 
     let mic: String
     let microphoneName: String
     let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var phase: Phase = InterpreterVoiceSetup.isInstalled ? .ready : .setup
-    @State private var installer = InterpreterVoiceSetup()
+    @State private var phase: Phase = .ready
     @State private var recording = InterpreterRecording()
     @State private var draft: VoiceReference?
     @State private var player: InterpreterOutput?
@@ -45,25 +44,18 @@ struct VoiceRecorderSheet: View {
                 Spacer()
                 Label("On this Mac", systemImage: "lock").foregroundStyle(.secondary)
             }
-            if phase == .setup || phase == .installing {
-                Text("Download the local voice model and its audio tools once. Your recording stays on this Mac.")
-                if phase == .installing {
-                    HStack { ProgressView().controlSize(.small); Text("Preparing the voice model…") }
+            if reviewing {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("What you said").font(.headline)
+                    TextField("Exact transcript", text: $transcript, axis: .vertical)
+                        .lineLimit(2...4).textFieldStyle(.roundedBorder).disabled(phase != .review)
+                    Text("Edit the text if you said something different.").foregroundStyle(.secondary)
                 }
             } else {
-                if reviewing {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("What you said").font(.headline)
-                        TextField("Exact transcript", text: $transcript, axis: .vertical)
-                            .lineLimit(2...4).textFieldStyle(.roundedBorder).disabled(phase != .review)
-                        Text("Edit the text if you said something different.").foregroundStyle(.secondary)
-                    }
-                } else {
-                    prompt
-                }
-                waveform
-                if reviewing { playback }
+                prompt
             }
+            waveform
+            if reviewing { playback }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -83,7 +75,6 @@ struct VoiceRecorderSheet: View {
         }
         .onDisappear {
             task?.cancel()
-            installer.cancel()
             recording.cancel()
             player?.stop()
             draft?.discard()
@@ -140,8 +131,10 @@ struct VoiceRecorderSheet: View {
             if phase == .review {
                 HStack {
                     Button("Play recording", systemImage: "play.fill") { play(clone: false) }
-                    Button("Preview Japanese", systemImage: "waveform") { play(clone: true) }
-                        .disabled(emptyTranscript)
+                    if InterpreterVoiceSetup.isInstalled {
+                        Button("Preview Japanese", systemImage: "waveform") { play(clone: true) }
+                            .disabled(emptyTranscript)
+                    }
                 }.disabled(monitor.isEmpty)
             } else {
                 HStack {
@@ -164,8 +157,6 @@ struct VoiceRecorderSheet: View {
 
     @ViewBuilder private var actions: some View {
         switch phase {
-        case .setup:
-            Button("Download voice model", action: install).buttonStyle(.borderedProminent)
         case .ready:
             Button("Record", systemImage: "record.circle", action: start)
                 .buttonStyle(.borderedProminent).tint(.red)
@@ -175,22 +166,8 @@ struct VoiceRecorderSheet: View {
         case .review:
             Button("Record again", action: start)
             Button("Use this voice", action: save).disabled(emptyTranscript).buttonStyle(.borderedProminent)
-        case .installing, .starting, .listening, .synthesizing:
+        case .starting, .listening, .synthesizing:
             EmptyView()
-        }
-    }
-
-    private func install() {
-        error = nil
-        phase = .installing
-        task = Task {
-            do {
-                try await installer.install()
-                phase = .ready
-            } catch {
-                self.error = error.localizedDescription
-                phase = .setup
-            }
         }
     }
 
