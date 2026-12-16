@@ -9,7 +9,7 @@ public enum InterpreterVoice: String, CaseIterable, Sendable {
 
     @MainActor
     public static var available: [Self] {
-        InterpreterVoiceSetup.isInstalled && VoiceReference.exists(at: VoiceReference.active(in: directory))
+        VoiceReference.exists(at: VoiceReference.active(in: directory))
             ? [.system, .clone] : [.system]
     }
 }

@@ -15,6 +15,13 @@ final class InterpreterVoiceTests: XCTestCase {
     }
 
     @MainActor
+    func testStreamingPCMRejectsMissingRoute() {
+        let output = InterpreterOutput()
+        let pcm = Data(count: 480 * MemoryLayout<Float>.stride)
+        XCTAssertThrowsError(try output.enqueuePCM(pcm, outputID: "nonexistent-\(UUID())") { _ in })
+    }
+
+    @MainActor
     func testLocalVoiceRendersConsecutiveTurns() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["MIMIVOX_TEST_CLONE"] == "1")
         let voice = try LocalVoice()
