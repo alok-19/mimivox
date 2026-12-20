@@ -1,0 +1,82 @@
+[
+  {
+    "path": "acoustic-flow.safetensors",
+    "bytes": 669356584,
+    "sha256": "864f0f22bd0be2dddc61b5b18682afeb1d26296c75df8b902c2d8867bea32de5"
+  },
+  {
+    "path": "acoustic-hift.safetensors",
+    "bytes": 83086548,
+    "sha256": "d671408adc87d47c4c353d7bfdade3c499f8e8853000162d1562a7a06a0a836b"
+  },
+  {
+    "path": "audio.json",
+    "bytes": 13671,
+    "sha256": "eab5093d47807aaf894119506b238b2b1cee70d08456e894fee9a012d88f2e0d"
+  },
+  {
+    "path": "mapper.json",
+    "bytes": 163,
+    "sha256": "0c64a0684dbd958adc485f4b39f9cf1c41b197e336bca0bc5278398ce82d7864"
+  },
+  {
+    "path": "prompt.safetensors",
+    "bytes": 484412105,
+    "sha256": "35d0aacf4ed5b068a12cba20f853e3b005569f44de9d90c7e59f3de8dc79e880"
+  },
+  {
+    "path": "speaker.safetensors",
+    "bytes": 27422304,
+    "sha256": "5b83496cdb5bcdd0e320b718963f7a0f5971dd08735e16e408d0e5d134c485bf"
+  },
+  {
+    "path": "translate-audio8.safetensors",
+    "bytes": 701832783,
+    "sha256": "81e078dda7b347d2942c33d430fdf8e5e82048a3d5b407bc3f3d31f5e7b190b9"
+  },
+  {
+    "path": "voice-tokenizer.json",
+    "bytes": 10574229,
+    "sha256": "b4fd5346a55a3325f45d318c7511efdd1d8bd090f3b1c8a5952c82060cf4ec4a"
+  },
+  {
+    "path": "voice.json",
+    "bytes": 659,
+    "sha256": "168aa1bd401abc3bc262ba15ba4e499627a8b4e006e9d050b47c22de20660185"
+  },
+  {
+    "path": "voice.safetensors",
+    "bytes": 647628081,
+    "sha256": "884eb46c3ef003da43373c0357cfe8169567508781520e63f0bde2938c5533ad"
+  },
+  {
+    "path": "translate-qwen4/model.safetensors",
+    "bytes": 1059404393,
+    "sha256": "8e5d998d6d0b9bb00e0f22dc367bdaa002d618bade15463abacc292bb5b50676"
+  },
+  {
+    "path": "translate-qwen4/tokenizer_config.json",
+    "bytes": 1505,
+    "sha256": "ce915a484ffe99d34d38a925d07e291d43846c241431304512c7fadb9287d168"
+  },
+  {
+    "path": "translate-qwen4/config.json",
+    "bytes": 2625,
+    "sha256": "8893a91e9b7763d7b94c6db181f5b7c79c6f4881a69cefb11549eefcab1823bf"
+  },
+  {
+    "path": "translate-qwen4/tokenizer.json",
+    "bytes": 19989339,
+    "sha256": "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f"
+  },
+  {
+    "path": "translate-qwen4/chat_template.jinja",
+    "bytes": 7755,
+    "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+  },
+  {
+    "path": "translate-qwen4/model.safetensors.index.json",
+    "bytes": 60786,
+    "sha256": "0f3e25e8b0d783a6808ac27d8dca33875bbd9de77a782aa8d44946f062774e24"
+  }
+]

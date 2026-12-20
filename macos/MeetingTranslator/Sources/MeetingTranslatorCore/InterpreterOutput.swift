@@ -35,7 +35,30 @@ public final class InterpreterOutput {
         }
     }
 
+    private final class Stream {
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
+        let outputID: String
+        var deviceObserver: (any NSObjectProtocol)?
+        var broken = false
+
+        init(outputID: String) {
+            self.outputID = outputID
+        }
+
+        func stop() {
+            if let deviceObserver { NotificationCenter.default.removeObserver(deviceObserver) }
+            deviceObserver = nil
+            player.stop()
+            engine.stop()
+        }
+    }
+
     private var current: Speech?
+    private var stream: Stream?
+    private var streamGeneration = 0
+    private var pendingStreamBuffers = 0
     private var clone: LocalVoice?
 
     private let reference: URL?
@@ -68,7 +91,7 @@ public final class InterpreterOutput {
     }
 
     public func speak(_ text: String, outputID: String, voice: InterpreterVoice = .system) async throws {
-        if current != nil { stop() }
+        if current != nil || stream != nil { stop() }
         try Task.checkCancellation()
         guard let device = Self.outputDevices().first(where: { $0.device.id == outputID }) else {
             throw OutputError.deviceUnavailable
@@ -163,12 +186,88 @@ public final class InterpreterOutput {
         guard finished == true else { throw OutputError.deviceUnavailable }
     }
 
+    public func enqueuePCM(
+        _ pcm: Data,
+        outputID: String,
+        onStateChange: @escaping @MainActor @Sendable (Bool) -> Void
+    ) throws {
+        try Task.checkCancellation()
+        let sampleCount = pcm.count / MemoryLayout<Float>.stride
+        guard sampleCount > 0 else { return }
+        if current != nil || stream != nil { stop() }
+        if let active = stream, active.broken || active.outputID != outputID {
+            stopStream()
+        }
+        let active: Stream
+        if let existing = stream {
+            active = existing
+        } else {
+            guard let device = Self.outputDevices().first(where: { $0.device.id == outputID }) else {
+                throw OutputError.deviceUnavailable
+            }
+            let created = Stream(outputID: outputID)
+            let outputUnit = created.engine.outputNode.auAudioUnit
+            try outputUnit.setDeviceID(device.objectID)
+            created.engine.attach(created.player)
+            created.engine.connect(created.player, to: created.engine.mainMixerNode, format: created.format)
+            try created.engine.start()
+            guard outputUnit.deviceID == device.objectID else {
+                created.stop()
+                throw OutputError.deviceUnavailable
+            }
+            let generation = streamGeneration
+            created.deviceObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: created.engine, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.streamGeneration == generation else { return }
+                    self.stream?.broken = true
+                }
+            }
+            created.player.play()
+            stream = created
+            active = created
+        }
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: active.format, frameCapacity: AVAudioFrameCount(sampleCount)
+        ) else {
+            throw OutputError.synthesisFailed
+        }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+        if let channel = buffer.floatChannelData?[0] {
+            pcm.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                memcpy(channel, base, sampleCount * MemoryLayout<Float>.stride)
+            }
+        }
+        let generation = streamGeneration
+        pendingStreamBuffers += 1
+        onStateChange(true)
+        active.player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.streamGeneration == generation else { return }
+                self.pendingStreamBuffers = max(0, self.pendingStreamBuffers - 1)
+                if self.pendingStreamBuffers == 0 {
+                    onStateChange(false)
+                }
+            }
+        }
+    }
+
     public func stop() {
         clone?.stop()
         clone = nil
+        stopStream()
         let speech = current
         current = nil
         speech?.stop()
+    }
+
+    private func stopStream() {
+        streamGeneration &+= 1
+        pendingStreamBuffers = 0
+        stream?.stop()
+        stream = nil
     }
 
     private func requireCurrent(_ speech: Speech) throws {

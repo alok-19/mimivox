@@ -136,6 +136,8 @@ rm -rf "${SITE:?}/mlx/include" "${SITE:?}/mlx/lib/cmake" "${SITE:?}/build" \
 APP_IMPORTS="import mimivox.pipeline, mimivox.server, mlx_whisper, haas_ja_local, haas_ja_local.mlx_model, mlx_lm, onnxruntime, sudachipy; mimivox.vad.SileroOnnx(); import mimivox.api_adapter as a"
 "$PY_DST/bin/python3" -I -c "$APP_IMPORTS"
 
+"$ROOT/scripts/bundle_echo.sh" "$APP/Contents/Resources"
+
 echo "==> precompiling bytecode"
 # The app starts Python with PYTHONDONTWRITEBYTECODE=1 so nothing is written
 # into the signed bundle; compile everything now so startup still uses .pyc.
@@ -145,7 +147,7 @@ echo "==> precompiling bytecode"
 
 echo "==> ad-hoc codesign"
 # Sign every nested Mach-O first (--deep does not reach arbitrary Resources dirs).
-find "$PY_DST" -type f -print0 \
+find "$PY_DST" "$APP/Contents/Resources/echo_mlx" -type f -print0 \
   | xargs -0 -P 8 -n 50 sh -c 'for f; do if file -b "$f" | grep -q "Mach-O"; then codesign --force -s - "$f" 2>/dev/null; fi; done' _
 codesign --force --deep -s - "$APP"
 codesign --verify --deep "$APP"

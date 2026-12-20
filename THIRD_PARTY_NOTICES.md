@@ -58,3 +58,14 @@ Learning mode (furigana, word glosses, vocabulary export) runs fully on-device.
   is rebuilt by `scripts/build_jmdict_subset.py`. It is a derivative of JMdict, so
   this file stays under CC-BY-SA 4.0 (share-alike); the rest of MimiVox is not
   affected. Vocabulary exports contain these glosses and carry the same terms.
+
+## Index-Echo 2B speech translation
+
+The macOS Interpreter uses a local MLX conversion of
+[IndexTeam/Index-Echo-S2ST-2B](https://huggingface.co/IndexTeam/Index-Echo-S2ST-2B)
+at revision `b06ca93bc5643fbf98b6d4cd3e63e67cf403eeea`. The conversion includes the
+CosyVoice 3 speech generator. The weights are installed separately from the app.
+The app downloads the [MLX conversion](https://huggingface.co/rafazafar/Index-Echo-S2ST-2B-MLX)
+at revision `2b4f196267a989a8160ac252e64d4da6d8c5bac0`.
+The app includes pyopenjtalk and the Open JTalk UTF-8 dictionary 1.11.
+See the dictionary's COPYING file in the bundled pyopenjtalk directory.

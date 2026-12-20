@@ -5,32 +5,39 @@ app's own how-to table is in [macos/README.md](../macos/README.md#using-it).
 
 ## Interpreter on macOS
 
-Download Whisper and Qwen3 in **Settings → Models**. Select **Interpreter** in the sidebar.
+Select **Interpreter** in the sidebar. Outgoing English speech uses Index-Echo 2B on
+Apple Silicon. **My voice (live)** uses each English phrase as its own voice sample.
+You can also select a saved recording or Kyoko. Incoming captions still use the Live models.
 
-1. Select **Speak** for outgoing speech. Select **Interpreter** to also see English captions
+In the packaged app, select **Download model** once (3.7 GB). Keep the Mac online
+until the download finishes. Select **Retry download** after a connection error.
+MimiVox checks each file and stores it in `~/Library/Application Support/MimiVox/EchoMLX/weights`.
+You can then use Speak offline. No Hugging Face account is necessary.
+For a Swift development build only, run `scripts/setup_echo_mlx.sh` with `uv` installed.
+
+1. Select **Speak** for outgoing speech. Select **Speak + captions** to also see English captions
    for Japanese system audio. For both directions, end any existing Live session, turn off
    Read Aloud, and use the built-in system audio capture option on macOS 14.2 or later.
-2. Select your physical microphone. Choose headphones as the Japanese output for a private
-   **Test voice**. For a call, select **BlackHole 2ch** here and as the call's microphone.
-   The test plays through the selected device, including into a call.
+2. Select your physical microphone. Choose headphones for private playback. For a call, select **BlackHole 2ch** here and as the call's microphone.
+   A voice test also plays through the selected device.
 3. Select **Start**. Speak English and pause between thoughts. **Stop** cancels queued speech.
    Leaving this screen also stops the interpreter. The incoming Live session uses the usual
    meeting history settings. Outgoing microphone clips stay in memory.
 
-The local helper accepts mono float32 PCM at 16 kHz on authenticated `POST /api/interpret`.
-It returns `english` and `japanese` strings. Each turn uses the glossary and a polite spoken
-Japanese prompt. Kyoko is the default voice.
+The app sends each completed phrase to a private local process. The transcript and
+Japanese audio arrive together after a pause. Echo chooses the phrasing and formality.
+It does not apply the meeting glossary. The separate `POST /api/interpret` text API
+remains available for older clients.
 
 ### Optional local voice
 
 1. In **Interpreter**, select your microphone and **Record my voice**.
-   On first use, select **Download voice model**. This requires `uv` and an internet
-   connection. The app installs MLX Audio and Qwen3-TTS separately from the caption models.
 2. Select Japanese or English. Select **Record** and read the line in a quiet room.
    Select **Stop recording** after 5 seconds or let the recorder stop at 10 seconds.
 3. Correct the transcript if your words differed. Choose headphones or speakers under
-   **Listen on**. **Play recording** plays your original. **Preview Japanese** generates
-   a new sentence from the draft. Both bypass BlackHole.
+   **Listen on**. **Play recording** plays your original. If you already have
+   Qwen3-TTS, you can also preview Japanese. Echo uses the saved recording during
+   translation, so the preview can sound different.
 4. Select **Use this voice** to save and select the voice. **Cancel** leaves your previous
    voice in place. Switch back to Kyoko in the Voice menu at any time.
 
