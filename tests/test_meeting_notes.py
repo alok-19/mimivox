@@ -281,6 +281,7 @@ def client(tmp_path: Path, monkeypatch):
             return json.dumps({"answer": "Friday.", "line_ids": [2]})
         return GOOD
 
+    monkeypatch.setattr(notes_llm, "load", lambda: None)
     monkeypatch.setattr(notes_llm, "generate", fake_generate)
     app = FastAPI()
     app.include_router(router)
