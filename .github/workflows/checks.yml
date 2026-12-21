@@ -31,5 +31,6 @@ jobs:
         run: uv sync --locked --extra dev
       - name: Run Python lint and tests
         env:
+          HF_HUB_OFFLINE: '1'
           UV_NO_SYNC: '1'
         run: make check

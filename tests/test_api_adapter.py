@@ -211,7 +211,10 @@ def test_en_token_ignored():
     assert pushed == []
 
 
-def test_status_payload_shape():
+def test_status_payload_shape(monkeypatch):
+    monkeypatch.setattr(
+        "mimivox.models_service.model_present", lambda model_id: (True, "Cached", None)
+    )
     state = APISessionState()
     payload = state.status_payload()
     assert payload["state"] == "idle"
