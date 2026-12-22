@@ -7,7 +7,6 @@ enum AppSection: String, CaseIterable, Identifiable {
     case meetings
     case learn
     case translate
-    case interpreter
 
     var id: String { rawValue }
 
@@ -17,7 +16,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .live: L10n.text("Live", language: language)
         case .meetings: L10n.text("Meetings", language: language)
         case .learn: L10n.text("Learn", language: language)
-        case .interpreter: "Interpreter"
         case .translate: L10n.text("Translate", language: language)
         }
     }
@@ -28,7 +26,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .live: "waveform"
         case .meetings: "clock.arrow.circlepath"
         case .learn: "rectangle.on.rectangle.angled"
-        case .interpreter: "mic.and.signal.meter"
         case .translate: "text.bubble"
         }
     }
@@ -37,7 +34,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .live: "1"
         case .meetings: "2"
-        case .interpreter: "6"
         case .translate: "3"
         case .home: "4"
         case .learn: "5"
@@ -86,8 +82,6 @@ struct RootView: View {
             StudyView()
         case .translate:
             TranslateView(draft: quickTranslate)
-        case .interpreter:
-            InterpreterView()
         }
     }
 }

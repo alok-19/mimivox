@@ -60,6 +60,8 @@ final class TranslatorStore: ObservableObject {
     }
     let live = LiveSession()
     let review = ReviewSession()
+    let interpreter = InterpreterController()
+    private var interpreterSubscription: AnyCancellable?
     var transcriptEpoch: UInt64 { live.epoch }
 
     @Published private(set) var pinnedIndexes: Set<Int> = []
@@ -92,7 +94,7 @@ final class TranslatorStore: ObservableObject {
     private var helperStartTask: Task<HelperPhase, Never>?
     /// Set by `applySnapshotState`: the store shows fixture state only, so the
     /// helper, the network and the event stream stay untouched.
-    private var isSnapshotFixture = false
+    private(set) var isSnapshotFixture = false
     private var sseTask: Task<Void, Never>?
     private var meetingLoad: Task<Void, Never>?
     /// Bumped on every detach/restart so a cancelled SSE consumer cannot append.
@@ -133,6 +135,19 @@ final class TranslatorStore: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor in await self?.autosaveSettings() }
             }
+        interpreter.attach(to: self)
+        interpreterSubscription = Publishers.MergeMany(
+            $status.map { _ in () }.eraseToAnyPublisher(),
+            $settings.map { _ in () }.eraseToAnyPublisher(),
+            $activeLiveCommand.map { _ in () }.eraseToAnyPublisher(),
+            $helperPhase.map { _ in () }.eraseToAnyPublisher(),
+            $selectedLiveSource.map { _ in () }.eraseToAnyPublisher(),
+            $activeSource.map { _ in () }.eraseToAnyPublisher(),
+            readAloud.$isEnabled.map { _ in () }.eraseToAnyPublisher()
+        )
+        // @Published fires before the value changes; reconcile reads it afterwards.
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in MainActor.assumeIsolated { self?.interpreter.reconcile() } }
         // Read the supervisor's current phase so out-of-order hops cannot regress it.
         helper.onPhaseChange = { [weak self, helper] _ in
             Task { @MainActor in self?.helperPhase = helper.phase }
@@ -529,17 +544,11 @@ final class TranslatorStore: ObservableObject {
 
     /// - Parameter app: capture only this app's audio (the "Start captions for
     ///   <App>?" prompt). Nil follows the include/exclude rules in Settings.
-    /// - Parameter override: start this source without changing the picked one.
-    @discardableResult
-    func startLiveSession(
-        scopedTo app: MeetingApp? = nil, source override: LiveSessionSource? = nil,
-        pair: LanguagePair? = nil
-    ) async -> String? {
-        var startedID: String?
-        guard isSetupReady else { return nil }
+    func startLiveSession(scopedTo app: MeetingApp? = nil) async {
+        guard isSetupReady else { return }
         if app != nil { selectedLiveSource = .systemAudio }
-        let source = override ?? selectedLiveSource
-        guard await hasCapturePermission(for: source) else { return nil }
+        let source = selectedLiveSource
+        guard await hasCapturePermission(for: source) else { return }
         pendingCaptureScope = autostartPrefs.scope(forApp: app)
         await beginNewSession {
             await runCommand("Start Live", liveCommand: .start) {
@@ -549,24 +558,21 @@ final class TranslatorStore: ObservableObject {
                 if usesNativeSystemAudio(for: source) {
                     let response = try await api.startSession(
                         source: source.rawValue, capture: "native", glossaryProfile: sessionGlossaryProfile,
-                        languagePair: pair ?? settings.languagePair)
+                        languagePair: settings.languagePair)
                     if response.message == "started", let sessionID = response.sessionID {
                         try await beginNativeSystemAudio(sessionID: sessionID)
-                        startedID = sessionID
                     }
                     return startOutcome(response)
                 }
                 let response = try await api.startSession(
                     source: source.rawValue, glossaryProfile: sessionGlossaryProfile,
-                    languagePair: pair ?? settings.languagePair)
-                if response.message == "started" { startedID = response.sessionID }
+                    languagePair: settings.languagePair)
                 return startOutcome(response)
             }
         }
-        guard isSessionActive else { return nil }
+        guard isSessionActive else { return }
         activeSource = source
         watchForSilence(source: source)
-        return startedID
     }
 
     /// The microphone is asked for the first time it is picked; a refusal ends in a
@@ -639,6 +645,13 @@ final class TranslatorStore: ObservableObject {
     /// System Audio on "Built-in" uses a Core Audio process tap (macOS 14.2+).
     /// Choosing a specific input (BlackHole/Loopback) keeps the device path.
     var usesNativeSystemAudio: Bool { usesNativeSystemAudio(for: selectedLiveSource) }
+
+    /// Interpretation listens to the microphone, so captions have to come from the built-in tap.
+    var interpreterHearsSystemAudio: Bool {
+        // `activeSource` still names the previous meeting while a start is in flight.
+        let running = isSessionActive && activeLiveCommand != .start
+        return usesNativeSystemAudio(for: running ? activeSource ?? selectedLiveSource : selectedLiveSource)
+    }
 
     private func usesNativeSystemAudio(for source: LiveSessionSource) -> Bool {
         guard source == .systemAudio, settings.systemAudioDevice.isEmpty else {
@@ -1244,6 +1257,7 @@ struct SnapshotState {
     var vocabulary: [VocabularyWord]?
     var pinned: Set<Int> = []
     var reviewFocusLine: Int?
+    var interpreter: InterpreterFixture?
     /// Live's Ask the Meeting, answered.
     var askAnswer: AskAnswer?
 }
@@ -1272,6 +1286,7 @@ extension TranslatorStore {
         archiveLoaded = true
         librarySearch = state.librarySearch
         pinnedIndexes = state.pinned
+        interpreter.apply(state.interpreter ?? InterpreterFixture(meeting: .none))
         if let answer = state.askAnswer {
             liveAsk.finish(liveAsk.begin("What changed with the quote?"), answer: answer)
         }

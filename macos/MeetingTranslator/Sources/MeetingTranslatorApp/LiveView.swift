@@ -5,6 +5,8 @@ struct LiveView: View {
     @EnvironmentObject private var store: TranslatorStore
     var openMeeting: (String) -> Void
     @AppStorage("live.showsInspector") private var showsInspector = false
+    @State private var showsInterpretSettings = false
+    @State private var recordingVoice = false
 
     var body: some View {
         Group {
@@ -18,7 +20,24 @@ struct LiveView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .navigationTitle(L10n.text("Live"))
         .navigationSubtitle(store.liveSubtitle)
-        .toolbar { LiveToolbar(store: store, showsInspector: $showsInspector) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.interpreter.isOn {
+                InterpreterStrip(interpreter: store.interpreter, columnWidth: TranscriptColumn.columnWidth)
+            }
+        }
+        .toolbar {
+            LiveToolbar(
+                store: store, showsInspector: $showsInspector, showsInterpretSettings: $showsInterpretSettings,
+                recordVoice: {
+                    showsInterpretSettings = false
+                    recordingVoice = true
+                })
+        }
+        .sheet(isPresented: $recordingVoice) {
+            VoiceRecorderSheet(mic: store.interpreter.mic, microphoneName: store.interpreter.microphoneName) {
+                store.interpreter.voiceRecorded()
+            }
+        }
         .inspector(isPresented: $showsInspector) {
             AskMeetingPanel(
                 thread: store.liveAsk,
@@ -34,7 +53,7 @@ private struct TranscriptColumn: View {
     @EnvironmentObject private var store: TranslatorStore
     var openMeeting: (String) -> Void
 
-    private static let columnWidth: CGFloat = 760
+    static let columnWidth: CGFloat = 760
 
     var body: some View {
         let rows = store.bilingualTranscriptRows
@@ -177,6 +196,8 @@ private struct LiveEmptyState: View {
 private struct LiveToolbar: ToolbarContent {
     @ObservedObject var store: TranslatorStore
     @Binding var showsInspector: Bool
+    @Binding var showsInterpretSettings: Bool
+    var recordVoice: () -> Void
     @Environment(\.floatingCaptions) private var floatingCaptions
 
     private static let sources: [LiveSessionSource] = [.microphone, .systemAudio]
@@ -194,6 +215,11 @@ private struct LiveToolbar: ToolbarContent {
                 ToolbarItem { startButton }
                 ToolbarGap()
                 ToolbarItem { sourceMenu }
+            }
+
+            ToolbarItem {
+                InterpretButton(
+                    interpreter: store.interpreter, showsSettings: $showsInterpretSettings, recordVoice: recordVoice)
             }
 
             StatusToolbarItem(store: store)

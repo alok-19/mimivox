@@ -80,7 +80,7 @@ public final class EchoInterpreter {
             while newline == nil {
                 guard let chunk = await chunks.next() else {
                     try Task.checkCancellation()
-                    throw WorkerError(error: "The Echo MLX worker exited. Start Interpreter again.")
+                    throw WorkerError(error: "The Echo MLX worker exited. Turn interpretation on again.")
                 }
                 let offset = pending.endIndex
                 pending.append(chunk)
@@ -119,7 +119,7 @@ public final class EchoInterpreter {
         }
         guard FileManager.default.isExecutableFile(atPath: runtime.python.path),
               FileManager.default.isReadableFile(atPath: runtime.code.appending(path: "worker.py").path) else {
-            throw WorkerError(error: "Echo MLX is not installed. Download it in Interpreter and try again.")
+            throw WorkerError(error: "Echo MLX is not installed. Download it from Interpret in Live and try again.")
         }
         let worker = try Worker(runtime: runtime)
         self.worker = worker
