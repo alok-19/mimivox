@@ -52,11 +52,6 @@ enum SnapshotCatalog {
         let idle = SnapshotState(status: Fixtures.status("idle"), setup: .ready, helperPhase: ready)
         return [
             app("home-ready", .home, state: idle),
-            SnapshotScreen(name: "interpreter-recorder", size: CGSize(width: 510, height: 420)) {
-                AnyView(VoiceRecorderSheet(mic: "", microphoneName: "MacBook Air Microphone", onSaved: {}))
-            },
-            app("interpreter", .interpreter, state: idle),
-            app("interpreter-min", .interpreter, size: minimumWindow, state: idle),
             app("home-ready-min", .home, size: minimumWindow, state: idle),
             app(
                 "home-setup", .home,
@@ -187,7 +182,87 @@ enum SnapshotCatalog {
                 "live-ask-answer-min", .live, size: minimumWindow, state: asked,
                 preferences: ["live.showsInspector": true]),
         ]
-        return screens.flatMap { liveScreens($0.0, state: $0.1) } + askScreens
+        return screens.flatMap { liveScreens($0.0, state: $0.1) } + askScreens + interpret
+    }
+
+    // MARK: Interpretation inside Live
+
+    private static func interpretState(
+        _ interpreter: InterpreterFixture, meeting: String = "listening", withEvents: Bool = true
+    ) -> SnapshotState {
+        SnapshotState(
+            status: Fixtures.status(
+                meeting, health: Fixtures.health(label: "Translating"),
+                privacy: PrivacyStatus(offlineLocked: interpreter.offlineLocked)),
+            devices: Fixtures.devices, helperPhase: ready,
+            liveEvents: withEvents ? Fixtures.liveEvents() : [], interpreter: interpreter
+        )
+    }
+
+    private static func interpretPanel(_ name: String, height: CGFloat, state: SnapshotState) -> SnapshotScreen {
+        SnapshotScreen(name: name, size: CGSize(width: 360, height: height)) {
+            AnyView(
+                InterpretPanel(interpreter: TranslatorStore.snapshotStore(state).interpreter, recordVoice: {})
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(Color(nsColor: .windowBackgroundColor))
+            )
+        }
+    }
+
+    private static var interpret: [SnapshotScreen] {
+        let running = InterpreterFixture(
+            isOn: true, running: true, english: "Could we move the release to Thursday? The fix needs one more day.",
+            japanese: "リリースを木曜日に移せますか。修正にもう一日必要です。", level: 0.4)
+        let idle = InterpreterFixture(meeting: .none)
+        var blocked = InterpreterFixture(isOn: true, blocker: .readAloud)
+        blocked.english = running.english
+        blocked.japanese = running.japanese
+        var missing = idle
+        missing.echoInstalled = false
+        missing.blocker = .echoMissing
+        var online = running
+        online.choice = .online
+        online.hasKey = true
+        var onlineIdle = idle
+        onlineIdle.choice = .online
+        onlineIdle.hasKey = true
+        var locked = idle
+        locked.offlineLocked = true
+        func approval(_ name: String, needsKey: Bool, height: CGFloat) -> SnapshotScreen {
+            SnapshotScreen(name: name, size: CGSize(width: 440, height: height)) {
+                AnyView(
+                    OnlineApprovalSheet(needsKey: needsKey, cancel: {}, approve: { _ in nil })
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                )
+            }
+        }
+        return [
+            approval("live-interpret-approval", needsKey: false, height: 220),
+            approval("live-interpret-approval-key", needsKey: true, height: 270),
+            interpretPanel(
+                "live-interpret-panel-online", height: 330,
+                state: interpretState(onlineIdle, meeting: "idle", withEvents: false)),
+            interpretPanel(
+                "live-interpret-panel-offline", height: 340,
+                state: interpretState(locked, meeting: "idle", withEvents: false)),
+            interpretPanel(
+                "live-interpret-panel", height: 290,
+                state: interpretState(idle, meeting: "idle", withEvents: false)),
+            interpretPanel(
+                "live-interpret-panel-download", height: 420,
+                state: interpretState(missing, meeting: "idle", withEvents: false)),
+            SnapshotScreen(name: "live-interpret-recorder", size: CGSize(width: 510, height: 420)) {
+                AnyView(VoiceRecorderSheet(mic: "", microphoneName: "MacBook Air Microphone", onSaved: {}))
+            },
+        ]
+            + liveScreens("live-interpret-strip", state: interpretState(running))
+            + liveScreens("live-interpret-strip-online", state: interpretState(online))
+            + liveScreens("live-interpret-strip-blocked", state: interpretState(blocked))
+            + liveScreens(
+                "live-interpret-strip-before-start",
+                state: interpretState(
+                    InterpreterFixture(isOn: true, meeting: .none), meeting: "idle", withEvents: false))
     }
 
     // MARK: First run

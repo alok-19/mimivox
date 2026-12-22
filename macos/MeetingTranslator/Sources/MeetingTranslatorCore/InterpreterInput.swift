@@ -5,6 +5,11 @@ import Foundation
 public struct InterpreterMic: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
 }
 
 @MainActor
@@ -29,6 +34,22 @@ public final class InterpreterInput {
             receive: { level, batches in
                 onLevel(level)
                 for batch in batches { onFrames(batch) }
+            }
+        )
+    }
+
+    /// 24 kHz PCM16 in 200 ms chunks, silence included, for the online engine.
+    public func startPCM16(
+        inputID: String,
+        onLevel: @escaping @MainActor @Sendable (Double) -> Void,
+        onChunk: @escaping @MainActor @Sendable (Data) -> Void
+    ) async throws {
+        try await startCapture(
+            inputID: inputID, sampleRate: 24_000, state: PCM16Batcher(),
+            consume: { batcher, samples, level in (level, batcher.append(samples)) },
+            receive: { level, chunks in
+                onLevel(level)
+                for chunk in chunks { onChunk(chunk) }
             }
         )
     }

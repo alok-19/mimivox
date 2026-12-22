@@ -1,5 +1,4 @@
 import MeetingTranslatorCore
-import Security
 import SwiftUI
 
 /// The access token for a private model mirror, kept in the login Keychain.
@@ -9,28 +8,11 @@ enum ModelSourceToken {
         let origin: String
     }
 
-    private static var query: [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "MimiVox model download token",
-            kSecAttrAccount as String: "model-mirror",
-        ]
-    }
-
-    private static func readData() -> Data? {
-        var match = query
-        match[kSecReturnData as String] = true
-        match[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(match as CFDictionary, &item) == errSecSuccess,
-            let data = item as? Data
-        else { return nil }
-        return data
-    }
+    private static let item = KeychainPassword(service: "MimiVox model download token", account: "model-mirror")
 
     static func read(for source: ModelSource) -> String? {
         guard let origin = source.accessTokenOrigin,
-            let data = readData(),
+            let data = item.read(),
             let credential = try? JSONDecoder().decode(Credential.self, from: data),
             credential.origin == origin
         else { return nil }
@@ -42,15 +24,7 @@ enum ModelSourceToken {
             let data = try? JSONEncoder().encode(Credential(token: token, origin: origin))
         else { return }
 
-        let result = SecItemUpdate(
-            query as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
-        )
-        guard result == errSecItemNotFound else { return }
-
-        var item = query
-        item[kSecValueData as String] = data
-        SecItemAdd(item as CFDictionary, nil)
+        item.save(data)
     }
 }
 

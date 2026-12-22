@@ -3,16 +3,18 @@
 </p>
 
 <p align="center">
-  <b>Live meeting captions and translation, fully on your Mac.</b><br>
-  Apple Silicon · MLX · no audio or text leaves the machine<br><br>
+  <b>Live meeting captions and translation on your Mac.</b><br>
+  Apple Silicon · MLX · nothing leaves your Mac unless you turn on online interpretation<br><br>
   <a href="https://mimivox.alok.jp/"><b>mimivox.alok.jp</b></a>
 </p>
 
 ---
 
 MimiVox listens to a meeting (Zoom, Teams, Meet, your microphone, or a recording), transcribes
-it, and shows translated captions as people speak. Everything runs locally on Apple Silicon
-once the models are downloaded.
+it, and shows translated captions as people speak. Captions run locally on Apple Silicon
+once the models are downloaded. In the macOS app you can also have your English interpreted
+into Japanese during a meeting, on this Mac or, if you turn it on, through OpenAI with your own
+API key. Nothing leaves the Mac unless you turn on online interpretation.
 
 | You hear | Captions in | Translation model |
 |---|---|---|

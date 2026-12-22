@@ -22,6 +22,31 @@ final class InterpreterVoiceTests: XCTestCase {
     }
 
     @MainActor
+    func testQueuedPCMChunksPlayToTheEndBeforeInactive() async throws {
+        guard let device = InterpreterOutput.monitorDevices().first else {
+            throw XCTSkip("No hardware output device.")
+        }
+        let output = InterpreterOutput()
+        defer { output.stop() }
+        let seconds = 0.5
+        let silence = Data(count: Int(24_000 * seconds) * MemoryLayout<Float>.stride)
+        let inactive = expectation(description: "playback finished")
+        var queued: ContinuousClock.Instant?
+        var remaining = Duration.zero
+        let onState: @MainActor @Sendable (Bool) -> Void = { active in
+            guard !active, let queued else { return }
+            remaining = queued.duration(to: .now)
+            inactive.fulfill()
+        }
+        try output.enqueuePCM(silence, outputID: device.id, onStateChange: onState)
+        try output.enqueuePCM(silence, outputID: device.id, onStateChange: onState)
+        // Timed from here, so the time a restarted audio engine takes does not count as playback.
+        queued = .now
+        await fulfillment(of: [inactive], timeout: 5)
+        XCTAssertGreaterThan(remaining, .seconds(seconds * 2 * 0.9), "A queued chunk was cut off.")
+    }
+
+    @MainActor
     func testLocalVoiceRendersConsecutiveTurns() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["MIMIVOX_TEST_CLONE"] == "1")
         let voice = try LocalVoice()

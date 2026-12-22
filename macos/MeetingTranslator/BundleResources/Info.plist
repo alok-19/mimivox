@@ -27,7 +27,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>MimiVox needs microphone access to capture local meeting audio for transcription.</string>
+    <string>MimiVox uses the microphone to caption your meeting and to interpret your speech. Microphone audio leaves this Mac only while you have online interpretation turned on.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>MimiVox records the audio your Mac plays (e.g. a Zoom call) to transcribe and translate it on-device.</string>
     <key>NSLocalNetworkUsageDescription</key>

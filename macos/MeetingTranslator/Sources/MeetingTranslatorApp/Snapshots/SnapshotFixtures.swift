@@ -173,7 +173,7 @@ enum SnapshotFixtures {
 
     static func status(
         _ state: String, readiness: ModelReadiness = readyReadiness, health: RuntimeHealth = health(),
-        error: String? = nil, learning: Bool = false
+        error: String? = nil, learning: Bool = false, privacy: PrivacyStatus = privacy
     ) -> MeetingStatusResponse {
         MeetingStatusResponse(
             state: state, sessionID: state == "idle" ? nil : "live-0001", settings: settings(learning: learning),

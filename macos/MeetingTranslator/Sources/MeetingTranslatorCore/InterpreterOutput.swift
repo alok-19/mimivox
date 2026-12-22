@@ -5,6 +5,11 @@ import Foundation
 public struct InterpreterDevice: Identifiable, Sendable {
     public let id: String
     public let name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
 }
 
 @MainActor
@@ -194,7 +199,7 @@ public final class InterpreterOutput {
         try Task.checkCancellation()
         let sampleCount = pcm.count / MemoryLayout<Float>.stride
         guard sampleCount > 0 else { return }
-        if current != nil || stream != nil { stop() }
+        if current != nil { stop() }
         if let active = stream, active.broken || active.outputID != outputID {
             stopStream()
         }
