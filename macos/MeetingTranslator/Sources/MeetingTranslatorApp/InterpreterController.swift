@@ -135,6 +135,7 @@ final class InterpreterController {
         self.store = store
     }
 
+    private var isFixture: Bool { fixtureEchoInstalled != nil }
     var echoInstalled: Bool { fixtureEchoInstalled ?? echoSetup.installed }
     var isRunning: Bool { phase != .idle }
 
@@ -214,13 +215,13 @@ final class InterpreterController {
     }
 
     private func choiceChanged(_ value: String, forKey key: String) {
-        guard fixtureEchoInstalled == nil else { return }
+        guard !isFixture else { return }
         UserDefaults.standard.set(value, forKey: key)
         reconcile()
     }
 
     func refreshDevices() {
-        guard fixtureEchoInstalled == nil else { return }
+        guard !isFixture else { return }
         voices = InterpreterVoice.available.contains(.clone) ? [.live, .saved, .system] : [.live, .system]
         if !voices.contains(voice) { voice = .live }
         inputs = InterpreterInput.devices()
@@ -233,7 +234,7 @@ final class InterpreterController {
     // MARK: Engine choice
 
     func refreshKey() {
-        guard fixtureEchoInstalled == nil else { return }
+        guard !isFixture else { return }
         hasKey = OpenAIKey.read() != nil
     }
 
