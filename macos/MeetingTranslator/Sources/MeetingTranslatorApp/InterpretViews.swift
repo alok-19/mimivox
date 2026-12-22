@@ -47,7 +47,8 @@ struct InterpretPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
-            if !interpreter.echoInstalled { EchoDownload(interpreter: interpreter) }
+            engine
+            if interpreter.choice == .onDevice && !interpreter.echoInstalled { EchoDownload(interpreter: interpreter) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
                     Text(L10n.text("Microphone"))
@@ -56,10 +57,12 @@ struct InterpretPanel: View {
                         ForEach(interpreter.inputs) { Text($0.name).tag($0.id) }
                     }
                 }
-                GridRow {
-                    Text(L10n.text("Voice"))
-                    Picker(L10n.text("Voice"), selection: $interpreter.voice) {
-                        ForEach(interpreter.voices, id: \.self) { Text(L10n.text($0.title)).tag($0) }
+                if interpreter.choice == .onDevice {
+                    GridRow {
+                        Text(L10n.text("Voice"))
+                        Picker(L10n.text("Voice"), selection: $interpreter.voice) {
+                            ForEach(interpreter.voices, id: \.self) { Text(L10n.text($0.title)).tag($0) }
+                        }
                     }
                 }
                 GridRow {
@@ -72,11 +75,13 @@ struct InterpretPanel: View {
             }
             .labelsHidden()
             HStack(spacing: 12) {
-                Button(L10n.text("Record my voice…"), action: recordVoice)
-                    .disabled(interpreter.mic.isEmpty || interpreter.isRunning)
-                if interpreter.voice.previewVoice != nil {
-                    Button(L10n.text("Test voice"), systemImage: "play.fill") { interpreter.testVoice() }
-                        .disabled(interpreter.sink.isEmpty || interpreter.isRunning || interpreter.previewing)
+                if interpreter.choice == .onDevice {
+                    Button(L10n.text("Record my voice…"), action: recordVoice)
+                        .disabled(interpreter.mic.isEmpty || interpreter.isRunning)
+                    if interpreter.voice.previewVoice != nil {
+                        Button(L10n.text("Test voice"), systemImage: "play.fill") { interpreter.testVoice() }
+                            .disabled(interpreter.sink.isEmpty || interpreter.isRunning || interpreter.previewing)
+                    }
                 }
                 Spacer(minLength: 0)
                 Button(L10n.text("Refresh devices"), systemImage: "arrow.clockwise") { interpreter.refreshDevices() }
@@ -97,7 +102,42 @@ struct InterpretPanel: View {
         }
         .padding(16)
         .frame(width: 360)
-        .onAppear { interpreter.refreshDevices() }
+        .onAppear {
+            interpreter.refreshDevices()
+            interpreter.refreshKey()
+        }
+    }
+
+    private var engine: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(
+                L10n.text("Engine"),
+                selection: Binding(get: { interpreter.choice }, set: { interpreter.choose($0) })
+            ) {
+                Text(L10n.text("On this Mac")).tag(InterpreterEngineChoice.onDevice)
+                Text(L10n.text("Online · OpenAI")).tag(InterpreterEngineChoice.online)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(interpreter.offlineLocked && interpreter.choice == .onDevice)
+            if interpreter.offlineLocked {
+                caption(InterpreterBlocker.offlineLocked.message)
+            } else if interpreter.choice == .online {
+                caption("Sends your microphone to OpenAI and bills your key about $0.034 per minute.")
+            }
+            if interpreter.hasKey {
+                Button(L10n.text("Remove key")) { interpreter.removeKey() }
+                    .buttonStyle(.link)
+                    .font(.caption)
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(L10n.text(text))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -147,7 +187,10 @@ struct InterpreterStrip: View {
                     .foregroundStyle(interpreter.blocker == nil ? Color.secondary : Palette.warning)
                     .lineLimit(2)
                 Spacer(minLength: 8)
-                Label(L10n.text("On this Mac"), systemImage: "lock.fill")
+                Label(
+                    L10n.text(interpreter.choice == .online ? "Online · OpenAI" : "On this Mac"),
+                    systemImage: interpreter.choice == .online ? "network" : "lock.fill"
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -199,5 +242,59 @@ private struct LevelMeter: View {
         .accessibilityElement()
         .accessibilityLabel(L10n.text("Microphone level"))
         .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
+    }
+}
+
+/// Shown before online interpretation can be chosen.
+struct OnlineApprovalSheet: View {
+    var needsKey: Bool
+    var cancel: () -> Void
+    /// Returns what went wrong, or nil once approved.
+    var approve: (String) -> String?
+    @State private var key = ""
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "network").font(.title).foregroundStyle(.tint)
+                Text(L10n.text("Use online interpretation?")).font(.title2.bold())
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                point(
+                    "mic",
+                    "While interpretation is on, your microphone audio is sent to OpenAI, which returns the Japanese speech and text.")
+                point("creditcard", "OpenAI bills your API key about $0.034 per minute.")
+                point("captions.bubble", "Meeting captions stay on this Mac.")
+            }
+            if needsKey {
+                VStack(alignment: .leading, spacing: 6) {
+                    SecureField(L10n.text("OpenAI API key"), text: $key)
+                        .textFieldStyle(.roundedBorder)
+                    Text(L10n.text("Kept in your login Keychain."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button(L10n.text("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
+                Button(L10n.text("Use Online")) { error = approve(key) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(needsKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+    }
+
+    private func point(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18)
+            Text(L10n.text(text)).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

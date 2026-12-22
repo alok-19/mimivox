@@ -191,7 +191,9 @@ enum SnapshotCatalog {
         _ interpreter: InterpreterFixture, meeting: String = "listening", withEvents: Bool = true
     ) -> SnapshotState {
         SnapshotState(
-            status: Fixtures.status(meeting, health: Fixtures.health(label: "Translating")),
+            status: Fixtures.status(
+                meeting, health: Fixtures.health(label: "Translating"),
+                privacy: PrivacyStatus(offlineLocked: interpreter.offlineLocked)),
             devices: Fixtures.devices, helperPhase: ready,
             liveEvents: withEvents ? Fixtures.liveEvents() : [], interpreter: interpreter
         )
@@ -218,7 +220,32 @@ enum SnapshotCatalog {
         var missing = idle
         missing.echoInstalled = false
         missing.blocker = .echoMissing
+        var online = running
+        online.choice = .online
+        online.hasKey = true
+        var onlineIdle = idle
+        onlineIdle.choice = .online
+        onlineIdle.hasKey = true
+        var locked = idle
+        locked.offlineLocked = true
+        func approval(_ name: String, needsKey: Bool, height: CGFloat) -> SnapshotScreen {
+            SnapshotScreen(name: name, size: CGSize(width: 440, height: height)) {
+                AnyView(
+                    OnlineApprovalSheet(needsKey: needsKey, cancel: {}, approve: { _ in nil })
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                )
+            }
+        }
         return [
+            approval("live-interpret-approval", needsKey: false, height: 220),
+            approval("live-interpret-approval-key", needsKey: true, height: 270),
+            interpretPanel(
+                "live-interpret-panel-online", height: 330,
+                state: interpretState(onlineIdle, meeting: "idle", withEvents: false)),
+            interpretPanel(
+                "live-interpret-panel-offline", height: 340,
+                state: interpretState(locked, meeting: "idle", withEvents: false)),
             interpretPanel(
                 "live-interpret-panel", height: 290,
                 state: interpretState(idle, meeting: "idle", withEvents: false)),
@@ -230,6 +257,7 @@ enum SnapshotCatalog {
             },
         ]
             + liveScreens("live-interpret-strip", state: interpretState(running))
+            + liveScreens("live-interpret-strip-online", state: interpretState(online))
             + liveScreens("live-interpret-strip-blocked", state: interpretState(blocked))
             + liveScreens(
                 "live-interpret-strip-before-start",

@@ -33,6 +33,17 @@ struct LiveView: View {
                     recordingVoice = true
                 })
         }
+        .sheet(item: Bindable(store.interpreter).approval) { approval in
+            OnlineApprovalSheet(
+                needsKey: approval.needsKey,
+                cancel: { store.interpreter.cancelApproval() },
+                approve: { store.interpreter.approve(key: $0) }
+            )
+            .interactiveDismissDisabled()
+        }
+        .onChange(of: store.interpreter.approval?.id) { _, id in
+            if id != nil { showsInterpretSettings = false }
+        }
         .sheet(isPresented: $recordingVoice) {
             VoiceRecorderSheet(mic: store.interpreter.mic, microphoneName: store.interpreter.microphoneName) {
                 store.interpreter.voiceRecorded()

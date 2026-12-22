@@ -38,6 +38,22 @@ public final class InterpreterInput {
         )
     }
 
+    /// 24 kHz PCM16 in 200 ms chunks, silence included, for the online engine.
+    public func startPCM16(
+        inputID: String,
+        onLevel: @escaping @MainActor @Sendable (Double) -> Void,
+        onChunk: @escaping @MainActor @Sendable (Data) -> Void
+    ) async throws {
+        try await startCapture(
+            inputID: inputID, sampleRate: 24_000, state: PCM16Batcher(),
+            consume: { batcher, samples, level in (level, batcher.append(samples)) },
+            receive: { level, chunks in
+                onLevel(level)
+                for chunk in chunks { onChunk(chunk) }
+            }
+        )
+    }
+
     func startCapture<State: Sendable, Event: Sendable>(
         inputID: String, sampleRate: Int, state: State,
         consume: @escaping @Sendable (inout State, UnsafeBufferPointer<Float>, Double) -> Event?,

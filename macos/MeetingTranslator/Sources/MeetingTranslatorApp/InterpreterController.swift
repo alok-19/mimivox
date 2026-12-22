@@ -37,13 +37,27 @@ final class InterpreterController {
         static let mic = "interpreter.input"
         static let sink = "interpreter.output"
         static let voice = "interpreter.echoVoice"
+        static let engine = "interpreter.engine"
     }
 
     /// Everything a run is built from. A change to any of it restarts the run.
     private struct Plan: Equatable {
+        var choice: InterpreterEngineChoice
         var mic: String
         var sink: String
-        var voice: Voice
+        /// Nil online, where the service picks the voice.
+        var voice: Voice?
+    }
+
+    private enum Engine {
+        case onDevice(Voice)
+        case online(apiKey: String)
+    }
+
+    /// The sheet that has to be approved before audio may leave the Mac.
+    struct Approval: Identifiable {
+        let id = UUID()
+        let needsKey: Bool
     }
 
     /// One run's own microphone, speaker and engine, so a run that is winding
@@ -53,6 +67,7 @@ final class InterpreterController {
         let input = InterpreterInput()
         let output = InterpreterOutput()
         let echo = EchoInterpreter()
+        let online = OnlineInterpreter()
         var task: Task<Void, Never>?
 
         init(plan: Plan) { self.plan = plan }
@@ -62,6 +77,7 @@ final class InterpreterController {
             input.stop()
             output.stop()
             echo.stop()
+            online.stop()
         }
     }
 
@@ -80,6 +96,11 @@ final class InterpreterController {
     private(set) var inputs: [InterpreterMic] = []
     private(set) var outputs: [InterpreterDevice] = []
     private(set) var voices: [Voice] = [.live, .system]
+    /// Online only ever becomes the choice through `approve`.
+    private(set) var choice: InterpreterEngineChoice
+    private(set) var hasKey = false
+    private(set) var offlineLocked = false
+    var approval: Approval?
 
     var mic: String {
         didSet { choiceChanged(mic, forKey: DefaultsKey.mic) }
@@ -95,6 +116,7 @@ final class InterpreterController {
 
     @ObservationIgnored private weak var store: TranslatorStore?
     @ObservationIgnored private var run: Run?
+    @ObservationIgnored private var turnsOnWhenApproved = false
     @ObservationIgnored private var preview: (task: Task<Void, Never>, output: InterpreterOutput)?
     @ObservationIgnored private var lastAudio = ContinuousClock.now
     /// Set by the snapshot tool, which must not read this Mac's devices or models.
@@ -105,6 +127,8 @@ final class InterpreterController {
         mic = defaults.string(forKey: DefaultsKey.mic) ?? ""
         sink = defaults.string(forKey: DefaultsKey.sink) ?? ""
         voice = defaults.string(forKey: DefaultsKey.voice).flatMap(Voice.init(rawValue:)) ?? .live
+        choice = defaults.string(forKey: DefaultsKey.engine).flatMap(InterpreterEngineChoice.init(rawValue:))
+            ?? .onDevice
     }
 
     func attach(to store: TranslatorStore) {
@@ -145,6 +169,12 @@ final class InterpreterController {
             message = nil
             english = ""
             japanese = ""
+            refreshKey()
+            if choice == .online && !hasKey && !offlineLocked {
+                turnsOnWhenApproved = true
+                approval = Approval(needsKey: true)
+                return
+            }
         }
         isOn = on
         reconcile()
@@ -159,10 +189,12 @@ final class InterpreterController {
             pausing: store.activeLiveCommand == .pause,
             ending: store.activeLiveCommand == .end
         )
+        offlineLocked = store.privacyStatus.offlineLocked
         blocker = conditions(in: store).blocker
         let decision = InterpreterDecision(isOn: isOn, previous: previous, meeting: meeting, blocker: blocker)
         isOn = decision.isOn
-        let plan = decision.runs ? Plan(mic: mic, sink: sink, voice: voice) : nil
+        let plan = decision.runs
+            ? Plan(choice: choice, mic: mic, sink: sink, voice: choice == .onDevice ? voice : nil) : nil
         guard run?.plan != plan else { return }
         endRun()
         if let plan { begin(plan, store: store) }
@@ -173,7 +205,7 @@ final class InterpreterController {
             capturesSystemAudio: store.interpreterHearsSystemAudio,
             pair: store.settings.languagePair,
             readAloud: store.readAloud.isEnabled,
-            engine: .onDevice,
+            engine: choice,
             offlineLocked: store.privacyStatus.offlineLocked,
             echoInstalled: echoInstalled,
             hasMicrophone: !mic.isEmpty,
@@ -195,6 +227,66 @@ final class InterpreterController {
         outputs = InterpreterOutput.devices()
         if !inputs.contains(where: { $0.id == mic }) { mic = inputs.first?.id ?? "" }
         if !sink.isEmpty && !outputs.contains(where: { $0.id == sink }) { sink = "" }
+        reconcile()
+    }
+
+    // MARK: Engine choice
+
+    func refreshKey() {
+        guard fixtureEchoInstalled == nil else { return }
+        hasKey = OpenAIKey.read() != nil
+    }
+
+    func choose(_ next: InterpreterEngineChoice) {
+        guard next != choice else { return }
+        switch next {
+        case .onDevice:
+            use(.onDevice)
+        case .online:
+            guard !offlineLocked else { return }
+            refreshKey()
+            turnsOnWhenApproved = false
+            approval = Approval(needsKey: !hasKey)
+        }
+    }
+
+    /// Returns what went wrong, or nil once online is the choice.
+    func approve(key: String) -> String? {
+        if approval?.needsKey == true {
+            let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, !key.contains(where: \.isWhitespace) else {
+                return L10n.text("That does not look like an API key.")
+            }
+            guard OpenAIKey.save(key) else { return L10n.text("Could not save the key in the Keychain.") }
+        }
+        hasKey = true
+        approval = nil
+        use(.online)
+        if turnsOnWhenApproved { setOn(true) }
+        turnsOnWhenApproved = false
+        return nil
+    }
+
+    func cancelApproval() {
+        approval = nil
+        turnsOnWhenApproved = false
+        // Without a key the online choice cannot run, so it does not stay selected.
+        if !hasKey { use(.onDevice) }
+    }
+
+    func removeKey() {
+        guard OpenAIKey.delete() else {
+            message = L10n.text("Could not remove the key from the Keychain.")
+            return
+        }
+        hasKey = false
+        use(.onDevice)
+    }
+
+    private func use(_ next: InterpreterEngineChoice) {
+        choice = next
+        message = nil
+        UserDefaults.standard.set(next.rawValue, forKey: DefaultsKey.engine)
         reconcile()
     }
 
@@ -238,13 +330,29 @@ final class InterpreterController {
 
     private func begin(_ plan: Plan, store: TranslatorStore) {
         endPreview()
+        let engine: Engine
+        if let voice = plan.voice {
+            engine = .onDevice(voice)
+        } else if let apiKey = OpenAIKey.read() {
+            engine = .online(apiKey: apiKey)
+        } else {
+            // The key was removed outside MimiVox: ask again instead of failing.
+            isOn = false
+            hasKey = false
+            turnsOnWhenApproved = true
+            approval = Approval(needsKey: true)
+            return
+        }
         let run = Run(plan: plan)
         self.run = run
         phase = .starting
         message = nil
         run.task = Task {
             do {
-                try await interpret(run, store: store)
+                switch engine {
+                case .onDevice(let voice): try await interpretOnDevice(run, voice: voice, store: store)
+                case .online(let apiKey): try await interpretOnline(run, apiKey: apiKey)
+                }
             } catch {
                 if !Task.isCancelled { fail(run, error.localizedDescription) }
             }
@@ -305,8 +413,44 @@ final class InterpreterController {
         case system(String)
     }
 
+    /// The online engine: stream the microphone up as it is, and play what comes back.
+    private func interpretOnline(_ run: Run, apiKey: String) async throws {
+        let events = try await run.online.start(apiKey: apiKey)
+        try requireCurrent(run)
+        try await run.input.startPCM16(
+            inputID: run.plan.mic, onLevel: { [weak self] in self?.heard(run, level: $0) }
+        ) { chunk in
+            run.online.send(chunk)
+        }
+        try requireCurrent(run)
+        phase = .listening
+        let watchdog = watchMicrophone(run)
+        defer { watchdog.cancel() }
+        var said = TranscriptTail()
+        var translated = TranscriptTail()
+        for try await event in events {
+            try requireCurrent(run)
+            switch event {
+            case .english(let delta):
+                said.append(delta)
+                english = said.text
+                message = nil
+            case .japanese(let delta):
+                translated.append(delta)
+                japanese = translated.text
+                message = nil
+            case .audio(let samples):
+                try run.output.enqueuePCM(samples, outputID: run.plan.sink) { active in
+                    if self.run === run { self.speaking = active }
+                }
+            case .warning(let text):
+                message = text
+            }
+        }
+    }
+
     /// The on-device engine: cut the microphone into turns, translate each with Echo, speak it.
-    private func interpret(_ run: Run, store: TranslatorStore) async throws {
+    private func interpretOnDevice(_ run: Run, voice: Voice, store: TranslatorStore) async throws {
         try await run.echo.start()
         try requireCurrent(run)
         let clips = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(5))
@@ -377,7 +521,7 @@ final class InterpreterController {
             var dropped = false
             let nonEmpty = try await run.echo.interpret(
                 clip,
-                voice: run.plan.voice.rawValue,
+                voice: voice.rawValue,
                 onText: { english, japanese in
                     sawEnglish = !english.isEmpty
                     sawJapanese = !japanese.isEmpty
@@ -385,7 +529,7 @@ final class InterpreterController {
                     message = nil
                     self.english = english
                     self.japanese = japanese
-                    if run.plan.voice == .system {
+                    if voice == .system {
                         if case .dropped = speech.continuation.yield(.system(japanese)) {
                             dropped = true
                         }
@@ -422,6 +566,9 @@ struct InterpreterFixture {
     var japanese = ""
     var level = 0.0
     var echoInstalled = true
+    var choice: InterpreterEngineChoice = .onDevice
+    var hasKey = false
+    var offlineLocked = false
 }
 
 extension InterpreterController {
@@ -433,6 +580,9 @@ extension InterpreterController {
         mic = "mic-1"
         sink = "out-1"
         voice = .live
+        choice = fixture.choice
+        hasKey = fixture.hasKey
+        offlineLocked = fixture.offlineLocked
         isOn = fixture.isOn
         phase = fixture.running ? .listening : .idle
         meeting = fixture.meeting

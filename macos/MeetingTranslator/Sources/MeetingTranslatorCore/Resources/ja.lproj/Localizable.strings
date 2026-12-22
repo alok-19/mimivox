@@ -531,3 +531,27 @@
 "Speech playback fell behind. Turn interpretation on again and repeat the last sentences." = "読み上げが遅れました。通訳をもう一度オンにして、最後の数文を言い直してください。";
 "No Japanese translation. Please repeat the sentence." = "日本語に翻訳できませんでした。もう一度言ってください。";
 "Speech detected, but no words recognized. Try again closer to the microphone." = "音声を検出しましたが、言葉を認識できませんでした。マイクに近づいてもう一度話してください。";
+
+/* Online interpretation */
+"Engine" = "翻訳エンジン";
+"Online · OpenAI" = "オンライン · OpenAI";
+"Sends your microphone to OpenAI and bills your key about $0.034 per minute." = "マイクの音声をOpenAIに送信します。料金はあなたのキーに1分あたり約$0.034請求されます。";
+"Remove key" = "キーを削除";
+"Use online interpretation?" = "オンライン通訳を使いますか？";
+"While interpretation is on, your microphone audio is sent to OpenAI, which returns the Japanese speech and text." = "通訳がオンの間、マイクの音声はOpenAIに送信され、日本語の音声とテキストが返されます。";
+"OpenAI bills your API key about $0.034 per minute." = "OpenAIはあなたのAPIキーに1分あたり約$0.034を請求します。";
+"Meeting captions stay on this Mac." = "会議の字幕はこのMacの外に送信されません。";
+"OpenAI API key" = "OpenAIのAPIキー";
+"Kept in your login Keychain." = "ログインキーチェーンに保存します。";
+"Use Online" = "オンラインを使う";
+"That does not look like an API key." = "APIキーの形式ではありません。";
+"Could not save the key in the Keychain." = "キーチェーンにキーを保存できませんでした。";
+"Could not remove the key from the Keychain." = "キーチェーンからキーを削除できませんでした。";
+"OpenAI rejected the API key. Remove the key and enter it again." = "OpenAIがAPIキーを拒否しました。キーを削除して入力し直してください。";
+"This OpenAI key has no access to online interpretation." = "このOpenAIキーではオンライン通訳を利用できません。";
+"OpenAI reports a rate or quota limit. Check your plan and billing." = "OpenAIの利用上限に達しました。プランと支払い状況を確認してください。";
+"Could not connect to OpenAI. Check your internet connection." = "OpenAIに接続できませんでした。インターネット接続を確認してください。";
+"OpenAI did not answer in time. Check your internet connection." = "OpenAIから応答がありません。インターネット接続を確認してください。";
+"The connection is too slow for online interpretation." = "接続が遅いため、オンライン通訳を続けられません。";
+"OpenAI ended the online session. Turn interpretation on again." = "OpenAIがオンラインセッションを終了しました。通訳をもう一度オンにしてください。";
+"The connection to OpenAI was lost. Turn interpretation on again." = "OpenAIとの接続が切れました。通訳をもう一度オンにしてください。";
