@@ -3,35 +3,49 @@
 What MimiVox does beyond plain captions, and the API or setting behind each feature. The macOS
 app's own how-to table is in [macos/README.md](../macos/README.md#using-it).
 
-## Interpreter on macOS
+## Interpretation in a meeting on macOS
 
-Select **Interpreter** in the sidebar. Outgoing English speech uses Index-Echo 2B on
-Apple Silicon. **My voice (live)** uses each English phrase as its own voice sample.
-You can also select a saved recording or Kyoko. Incoming captions still use the Live models.
+Turn on **Interpret** in the Live toolbar to have your English spoken in Japanese while the
+meeting is captioned. It needs the **System audio** source with built-in capture (macOS 14.2 or
+later), the 日本語 → English language pair, Read Aloud off, a physical microphone and an output.
+When one of these is missing, the popover and the strip below the captions say which.
 
-In the packaged app, select **Download model** once (3.7 GB). Keep the Mac online
-until the download finishes. Select **Retry download** after a connection error.
-MimiVox checks each file and stores it in `~/Library/Application Support/MimiVox/EchoMLX/weights`.
-You can then use Speak offline. No Hugging Face account is necessary.
+1. Select **Interpret**. Choose your microphone and output. Choose headphones for private
+   playback. For a call, select **BlackHole 2ch** here and as the call's microphone.
+2. Switch on **Interpret my English into Japanese**, before or during a meeting. The microphone
+   opens only while the meeting is captioning.
+3. Speak English. The strip shows the latest English and Japanese. **Turn Off** stops it.
+
+Pausing the meeting stops the microphone until you resume. Ending the meeting turns
+interpretation off. If the interpreter fails, it turns off and captions keep running. It keeps
+running when you switch to another page.
+
+### On this Mac (default)
+
+Index-Echo 2B runs on Apple Silicon. Download it once from the popover (3.7 GB). Keep the Mac
+online until the download finishes, and select **Retry download** after a connection error.
+MimiVox checks each file and stores it in
+`~/Library/Application Support/MimiVox/EchoMLX/weights`. No Hugging Face account is necessary.
 For a Swift development build only, run `scripts/setup_echo_mlx.sh` with `uv` installed.
 
-1. Select **Speak** for outgoing speech. Select **Speak + captions** to also see English captions
-   for Japanese system audio. For both directions, end any existing Live session, turn off
-   Read Aloud, and use the built-in system audio capture option on macOS 14.2 or later.
-2. Select your physical microphone. Choose headphones for private playback. For a call, select **BlackHole 2ch** here and as the call's microphone.
-   A voice test also plays through the selected device.
-3. Select **Start**. Speak English and pause between thoughts. **Stop** cancels queued speech.
-   Leaving this screen also stops the interpreter. The incoming Live session uses the usual
-   meeting history settings. Outgoing microphone clips stay in memory.
+Pause between thoughts: each completed phrase goes to a private local process, and the text and
+Japanese audio arrive together. **My voice (live)** uses each English phrase as its own voice
+sample. You can also select a saved recording or Kyoko. Echo chooses the phrasing and formality
+and does not apply the meeting glossary. The separate `POST /api/interpret` text API remains
+available for older clients.
 
-The app sends each completed phrase to a private local process. The transcript and
-Japanese audio arrive together after a pause. Echo chooses the phrasing and formality.
-It does not apply the meeting glossary. The separate `POST /api/interpret` text API
-remains available for older clients.
+### Online · OpenAI
+
+Choose **Online · OpenAI** in the popover and approve the sheet. It asks for your API key if none
+is saved. Microphone audio is streamed to OpenAI (`gpt-realtime-translate`), which returns
+Japanese speech and text continuously, so you need not pause. OpenAI bills your key about
+$0.034 per minute. The model follows your voice and has no voice setting or glossary.
+MimiVox never switches engines on its own: if the connection fails, interpretation turns off and
+shows the reason. Online is unavailable when `MIMIVOX_OFFLINE=1`. See [privacy](privacy.md).
 
 ### Optional local voice
 
-1. In **Interpreter**, select your microphone and **Record my voice**.
+1. In **Interpret**, with the on-device engine, select your microphone and **Record my voice**.
 2. Select Japanese or English. Select **Record** and read the line in a quiet room.
    Select **Stop recording** after 5 seconds or let the recorder stop at 10 seconds.
 3. Correct the transcript if your words differed. Choose headphones or speakers under

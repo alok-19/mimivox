@@ -62,6 +62,7 @@ Checks: `make swift-check`. Style: `swift format lint -r Sources`.
 | Start / stop captions | Session menu: Start Captions `⌘R`, Stop Captions `⌘.`, Floating Captions `⌘⇧C` |
 | Microphone | Live → source **Microphone** → Start |
 | System audio (Zoom, Meet, …) | Live → source **System Audio** → Start |
+| Interpret your English into Japanese | Live → **Interpret** in the toolbar; on this Mac, or online with your OpenAI key |
 | Language pair | Live source menu: JA→EN, ZH→EN, KO→EN, EN→JA |
 | App language | Settings → General → App language |
 | Glossary for this meeting | Live source menu → glossary; edit glossaries in Settings → Glossary |
@@ -77,7 +78,7 @@ Checks: `make swift-check`. Style: `swift format lint -r Sources`.
 | Review flashcards | Learn (`⌘5`) → select a meeting; export to Anki text or CSV |
 | Learning mode | Settings → General → Learning mode; Meetings → inspector → Words |
 | Meeting auto-start | Settings → Meeting Apps: offer captions when a call starts, per-app capture rules |
-| Privacy | Settings → Privacy (keep transcripts, delete all history) |
+| Privacy | Settings → Privacy (keep transcripts, delete all history). Nothing leaves the Mac unless you turn on online interpretation |
 
 ## Open a page at launch
 

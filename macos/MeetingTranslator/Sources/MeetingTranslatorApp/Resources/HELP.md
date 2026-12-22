@@ -1,7 +1,8 @@
 # MimiVox Help
 
-MimiVox captions meetings live and translates them, entirely on this Mac. Audio,
-transcripts, notes, and glossaries never leave it.
+MimiVox captions meetings live and translates them on this Mac. Audio, transcripts, notes,
+and glossaries never leave it, with one exception that is off until you turn it on: online
+interpretation sends your microphone audio to OpenAI.
 
 ## Getting started
 
@@ -31,6 +32,18 @@ transcripts, notes, and glossaries never leave it.
 - **Ask the Meeting** answers questions about what has been said so far. It needs the
   notes model from Settings → Models. During a meeting it answers in a pause in speech,
   so live captions keep up; the answer may take a little longer.
+
+## Interpretation
+
+- **Interpret** in the Live toolbar speaks your English in Japanese during a meeting. It needs
+  System Audio captions with built-in capture, the 日本語 → English pair, Read Aloud off, a
+  microphone and an output.
+- Turn it on before or during a meeting. It pauses with the meeting and turns off when the
+  meeting ends.
+- **On this Mac** uses the Echo model, downloaded once from the same popover.
+- **Online · OpenAI** asks for your approval and API key. While it is on, your microphone audio is
+  sent to OpenAI, which bills your key about $0.034 per minute. **Remove key** deletes the key.
+- For a call, choose **BlackHole 2ch** as the output and as the call's microphone.
 
 ## Floating captions
 

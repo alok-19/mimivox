@@ -244,17 +244,20 @@ private struct PrivacySettingsTab: View {
         Form {
             Section {
                 Label(
-                    L10n.text(privacy.indicatorText),
+                    L10n.text(
+                        store.interpreter.choice == .online
+                            ? "On-device captions · online interpretation" : privacy.indicatorText),
                     systemImage: privacy.offlineLocked ? "lock.shield.fill" : "lock.shield"
                 )
                 .help(
                     privacy.offlineLocked
                         ? L10n.text("Offline mode is on (MIMIVOX_OFFLINE=1), so model downloads are locked off.")
-                        : L10n.text("Model downloads are allowed. Transcripts and audio still stay on this Mac.")
+                        : L10n.text("Model downloads are allowed. Captions and transcripts still stay on this Mac.")
                 )
                 .accessibilityIdentifier("privacy-indicator")
             } footer: {
-                SettingsFooter(L10n.text("Audio and transcripts never leave this Mac."))
+                SettingsFooter(L10n.text(
+                        "Captions and transcripts stay on this Mac. Audio leaves it only while online interpretation is on."))
             }
 
             Section {

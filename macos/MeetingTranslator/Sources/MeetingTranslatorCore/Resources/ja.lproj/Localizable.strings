@@ -147,7 +147,8 @@
 "Status unavailable" = "状態を確認できません";
 "Microphone" = "マイク";
 "System audio" = "システム音声";
-"Audio and transcripts never leave this Mac." = "音声と文字起こしはこのMacの外に送信されません。";
+"Captions and transcripts stay on this Mac. Audio leaves it only while online interpretation is on." = "字幕と文字起こしはこのMacの外に送信されません。音声が送信されるのは、オンライン通訳がオンの間だけです。";
+"On-device captions · online interpretation" = "字幕はこのMac上で処理 · 通訳はオンライン";
 "Keep transcripts" = "文字起こしの保存期間";
 "Expired meetings are deleted when the setting changes, on launch, and every hour." = "保存期間を変更したとき、アプリの起動時、または毎時、期限切れの会議を削除します。";
 "Delete All…" = "すべて削除…";
@@ -258,7 +259,7 @@
 "Built-in captures everything your Mac plays. macOS asks for System Audio Recording permission once. Pick a BlackHole or Loopback input to use that instead." = "内蔵の音声入力は、Macで再生するすべての音声を取得します。初回にmacOSがシステム音声の録音許可を求めます。BlackHoleまたはLoopbackを使う場合は入力元を選択してください。";
 "Needs BlackHole or Loopback as the system output and input. Built-in capture needs macOS 14.2." = "システムの出力と入力にBlackHoleまたはLoopbackが必要です。内蔵音声の取得にはmacOS 14.2が必要です。";
 "Offline mode is on (MIMIVOX_OFFLINE=1), so model downloads are locked off." = "オフラインモードが有効 (MIMIVOX_OFFLINE=1) のため、モデルはダウンロードできません。";
-"Model downloads are allowed. Transcripts and audio still stay on this Mac." = "モデルをダウンロードできます。文字起こしと音声はこのMacに保存されます。";
+"Model downloads are allowed. Captions and transcripts still stay on this Mac." = "モデルをダウンロードできます。字幕と文字起こしはこのMacに保存されます。";
 "Saved history" = "保存した履歴";
 "Delete older meetings now?" = "古い会議を今すぐ削除しますか？";
 "Delete all saved meetings, exports and logs?" = "保存した会議、エクスポート、ログをすべて削除しますか？";
@@ -555,3 +556,4 @@
 "The connection is too slow for online interpretation." = "接続が遅いため、オンライン通訳を続けられません。";
 "OpenAI ended the online session. Turn interpretation on again." = "OpenAIがオンラインセッションを終了しました。通訳をもう一度オンにしてください。";
 "The connection to OpenAI was lost. Turn interpretation on again." = "OpenAIとの接続が切れました。通訳をもう一度オンにしてください。";
+"OpenAI reported an error." = "OpenAIがエラーを返しました。";

@@ -2,6 +2,9 @@
 
 Fully on-device JA→EN speech translation running on Apple Silicon via MLX.
 
+This page covers the caption pipeline. The macOS app's optional online interpretation is outside
+it and sends microphone audio to OpenAI when you turn it on ([privacy](privacy.md)).
+
 ## Table of Contents
 
 1. [Simplified Overview](#1-simplified-overview)

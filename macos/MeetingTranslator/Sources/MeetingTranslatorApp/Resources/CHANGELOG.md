@@ -9,6 +9,17 @@ sections of `- ` bullets, newest release first. Collect upcoming changes under
 version as `CFBundleShortVersionString` in `BundleResources/Info.plist`
 (`MeetingTranslatorCoreChecks` fails if the two differ).
 
+## [Unreleased]
+
+### Added
+- Online interpretation: in the Interpret popover, choose OpenAI to stream your microphone to its Realtime translation model and hear Japanese back. It asks for approval and your own API key, which is kept in the Keychain. Nothing leaves the Mac unless you turn it on.
+
+### Changed
+- Interpretation is now something you turn on inside a live meeting, with the Interpret button in the Live toolbar. The separate Interpreter page and its ⌘6 shortcut are gone. It pauses with the meeting and turns off when the meeting ends.
+
+### Fixed
+- Japanese speech no longer cuts itself off when the next piece of audio arrives.
+
 ## [1.2.1] - 2026-11-24
 
 ### Added
