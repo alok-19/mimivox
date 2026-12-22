@@ -9,7 +9,7 @@ import sys as _sys
 import threading as _threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TextIO
 
 import mlx_whisper
 from mlx_whisper import load_models
@@ -93,7 +93,7 @@ class _RoutingStdout(io.TextIOBase):
     _do_asr_streaming without touching any other thread's stdout.
     """
 
-    def __init__(self, real: io.TextIOBase) -> None:
+    def __init__(self, real: TextIO) -> None:
         self._real = real
         self._local = _threading.local()
 

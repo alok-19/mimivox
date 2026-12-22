@@ -1,6 +1,6 @@
 # Developer commands. `make` lists them.
 .DEFAULT_GOAL := help
-.PHONY: help setup server web app app-dev test lint fmt check swift-check fixture eval clean
+.PHONY: help setup server web app app-dev test lint typecheck fmt check swift-check fixture eval clean
 
 UV := uv run
 
@@ -29,6 +29,9 @@ lint: ## Check Python style
 	$(UV) ruff check
 	$(UV) ruff format --check
 
+typecheck: ## Check Python types
+	$(UV) mypy
+
 fmt: ## Fix Python style
 	$(UV) ruff check --fix
 	$(UV) ruff format
@@ -36,7 +39,7 @@ fmt: ## Fix Python style
 swift-check: ## Build the Swift app and run its checks
 	cd macos/MeetingTranslator && swift build && swift run MeetingTranslatorCoreChecks
 
-check: lint test ## Lint + tests (run before a PR)
+check: lint typecheck test ## Lint, types and tests (run before a PR)
 
 fixture: ## Generate the sample meeting recording for Replay
 	$(UV) python scripts/make_meeting_fixture.py
