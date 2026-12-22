@@ -260,7 +260,7 @@ enum OnlineServerEvent: Equatable {
                 return
             }
             self = .audio(Self.floats(pcm16: pcm))
-        case ("error", _): self = .error(wire.error?.message ?? "OpenAI reported an error.")
+        case ("error", _): self = .error(wire.error?.message ?? L10n.text("OpenAI reported an error."))
         default: self = .ignored
         }
     }
