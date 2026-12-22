@@ -13,9 +13,8 @@ struct InterpretButton: View {
             showsSettings.toggle()
         } label: {
             Label(L10n.text("Interpret"), systemImage: "mic.and.signal.meter")
-                .labelStyle(.titleAndIcon)
-                .foregroundStyle(interpreter.isRunning ? Color.accentColor : Color.primary)
         }
+        .toolbarIcon(isOn: interpreter.isOn)
         .help(L10n.text("Speak Japanese in the meeting: interpret your English"))
         .accessibilityValue(interpreter.statusText)
         .popover(isPresented: $showsSettings, arrowEdge: .bottom) {
